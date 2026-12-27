@@ -8,6 +8,8 @@ font = "sans serif"
 
 [server]
 headless = true
+enableStaticServing = true
+maxUploadSize = 200
 
 [browser]
 gatherUsageStats = false

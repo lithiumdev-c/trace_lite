@@ -42,7 +42,10 @@ _CURRENCY_RE = re.compile(r"(₸|тг\.?|kzt|tenge|\$|€|£)", re.IGNORECASE)
 def _read_bytes(src) -> bytes:
     """Достаёт байты из пути, bytes или файлоподобного объекта."""
     if isinstance(src, (str, Path)):
-        return Path(src).read_bytes()
+        try:
+            return Path(src).read_bytes()
+        except OSError as exc:
+            raise ValueError(f"Не удалось открыть файл «{src}»: {exc.strerror or exc}.") from exc
     if isinstance(src, (bytes, bytearray, memoryview)):
         return bytes(src)
     if hasattr(src, "read"):
@@ -250,7 +253,7 @@ def load_csv(path_or_bytes) -> tuple[pd.DataFrame, dict]:
 
     total_rows = len(raw)
     df = raw.copy()
-    source_rows = df.index + 2  # +1 заголовок, +1 к нумерации с единицы
+    source_rows = pd.Series(df.index + 2, index=df.index)  # +1 заголовок, +1 с единицы
 
     # --- значения ---------------------------------------------------------
     df["amount"] = df["amount"].map(_parse_amount)

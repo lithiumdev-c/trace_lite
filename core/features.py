@@ -24,6 +24,9 @@ def build_features(df: pd.DataFrame) -> dict[str, dict]:
       first_ts, last_ts             — первая/последняя активность (вход + выход)
       first_out_ts, first_day_out_sum — первые сутки исходящей активности и сумма за них
     """
+    if df.empty:
+        return {}
+
     tx_ts = df["timestamp"]
     is_night = tx_ts.dt.hour < NIGHT_MAX_HOUR
 
@@ -74,6 +77,8 @@ def build_features(df: pd.DataFrame) -> dict[str, dict]:
         i = inc_d.get(acc, {})
         out_count = int(o.get("out_count", 0))
         enough_history = out_count >= 3
+        ts_candidates = [x for x in (o.get("first_out_ts"), i.get("first_in_ts")) if pd.notna(x)]
+        end_candidates = [x for x in (o.get("last_out_ts"), i.get("last_in_ts")) if pd.notna(x)]
         features[acc] = {
             "out_count": out_count,
             "out_sum": float(o.get("out_sum", 0.0)),
@@ -85,8 +90,8 @@ def build_features(df: pd.DataFrame) -> dict[str, dict]:
             "unique_receivers": int(o.get("unique_receivers", 0)),
             "night_out_count": int(o.get("night_out_count", 0)),
             "age_days": int(o["age_days"]) if pd.notna(o.get("age_days")) else None,
-            "first_ts": min(x for x in (o.get("first_out_ts"), i.get("first_in_ts")) if pd.notna(x)),
-            "last_ts": max(x for x in (o.get("last_out_ts"), i.get("last_in_ts")) if pd.notna(x)),
+            "first_ts": min(ts_candidates) if ts_candidates else pd.NaT,
+            "last_ts": max(end_candidates) if end_candidates else pd.NaT,
             "first_out_ts": o.get("first_out_ts"),
             "first_day_out_sum": float(o.get("first_day_out_sum", 0.0)),
         }

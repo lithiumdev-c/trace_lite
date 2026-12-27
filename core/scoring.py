@@ -32,8 +32,24 @@ def score_transactions(df: pd.DataFrame) -> pd.DataFrame:
     внешнего контракта results.csv). Сумма весов детерминирована и не зависит
     от порядка строк входного DataFrame.
     """
-    features = build_features(df)
-    flags = build_rule_flags(df, features)
+    required = ("transaction_id", "timestamp", "sender_account", "receiver_account", "amount")
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise ValueError("Для скоринга не хватает обязательных колонок: " + ", ".join(missing))
+
+    # Защитная нормализация: скоринг не должен падать на «сыром» DataFrame
+    # с битыми датами, нечисловыми суммами или отсутствующими опциональными
+    # колонками (UI и CLI дополнительно проходят через core.loader.load_csv).
+    work = df.copy()
+    work["timestamp"] = pd.to_datetime(work["timestamp"], errors="coerce")
+    work["amount"] = pd.to_numeric(work["amount"], errors="coerce")
+    if "city" not in work.columns:
+        work["city"] = "unknown"
+    if "sender_account_age_days" not in work.columns:
+        work["sender_account_age_days"] = float("nan")
+
+    features = build_features(work)
+    flags = build_rule_flags(work, features)
 
     total = flags[[f"{n}_weight" for n in RULE_NAMES]].sum(axis=1).clip(upper=100).astype(int)
 
@@ -69,9 +85,10 @@ def _burst_senders(df: pd.DataFrame, window_hours: int = 24, min_senders: int = 
     Возвращает {receiver: (N, ts_пика, пример_tid)} для N ≥ min_senders.
     Скользящее окно на отсортированных событиях — O(n), не квадратично.
     """
-    incoming = df[["receiver_account", "sender_account", "transaction_id", "timestamp"]].sort_values(
-        ["receiver_account", "timestamp", "transaction_id"], kind="stable"
-    )
+    incoming = df.loc[
+        df["timestamp"].notna(),
+        ["receiver_account", "sender_account", "transaction_id", "timestamp"],
+    ].sort_values(["receiver_account", "timestamp", "transaction_id"], kind="stable")
     result: dict[str, tuple[int, pd.Timestamp, str]] = {}
     window = pd.Timedelta(hours=window_hours)
     for receiver, g in incoming.groupby("receiver_account", sort=False):
@@ -103,23 +120,28 @@ def score_accounts(df: pd.DataFrame, tx_scores: pd.DataFrame) -> pd.DataFrame:
 
     Причины — 1–3 строки со ссылками на конкретные transaction_id.
     """
+    if df.empty or tx_scores.empty:
+        return pd.DataFrame(columns=["account_id", "score", "level", "reasons"])
+
+    work = df.copy()
+    work["timestamp"] = pd.to_datetime(work["timestamp"], errors="coerce")
     ts_score = tx_scores.set_index("transaction_id")["score"]
 
-    sent = df[["sender_account", "transaction_id"]].copy()
+    sent = work[["sender_account", "transaction_id"]].copy()
     sent["score"] = sent["transaction_id"].map(ts_score)
     sent = sent.sort_values(["score", "transaction_id"], ascending=[False, True], kind="stable")
     base = sent.groupby("sender_account")["score"].max()
     base_tid = sent.drop_duplicates("sender_account").set_index("sender_account")["transaction_id"]
 
-    incoming = df[["receiver_account", "sender_account", "transaction_id"]].copy()
+    incoming = work[["receiver_account", "sender_account", "transaction_id"]].copy()
     incoming["score"] = incoming["transaction_id"].map(ts_score)
     sus = incoming[incoming["score"] >= THRESHOLD_SUSPICIOUS].sort_values("transaction_id", kind="stable")
     sus_k = sus.groupby("receiver_account")["sender_account"].nunique()
     sus_examples = sus.groupby("receiver_account").head(2)
 
-    bursts = _burst_senders(df)
+    bursts = _burst_senders(work)
 
-    accounts = sorted(set(df["sender_account"]) | set(df["receiver_account"]))
+    accounts = sorted(set(work["sender_account"].dropna()) | set(work["receiver_account"].dropna()))
     rows = []
     for acc in accounts:
         b = int(base.get(acc, 0))

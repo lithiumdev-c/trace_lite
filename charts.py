@@ -892,7 +892,7 @@ def graph_figure(
             e[1],
         ),
     )
-    label_limit = len(edges) if len(edges) <= 14 else (10 if len(edges) <= 40 else 8)
+    label_limit = min(len(edges), 7) if len(edges) <= 14 else (9 if len(edges) <= 40 else 7)
     label_set = set((e[0], e[1]) for e in label_edges[:label_limit]) if show_amounts else set()
 
     for u, v, amount, n_tx, max_score, _ in edges:

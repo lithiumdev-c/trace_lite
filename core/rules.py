@@ -16,26 +16,23 @@ import pandas as pd
 from core.features import build_features
 
 # --- Веса правил (баллы) -----------------------------------------------------
-# КАЛИБРОВКА под порог 70 на демо-датасете организаторов (см. README, раздел
-# «Калибровка»): целевая доля подозрительных 3–8%. Стартовые веса кейса
-# (30/20/30/25/25/10) давали 0.1% ≥70: заложенные сценарии срабатывают
-# изолированно и не складываются в порог. Финальные веса сохраняют семантику
-# ярусов: транзит/выброс — сильные сигналы (пара сигналов = высокий),
-# новый счёт/гео — средние, ночь/серия/под-порог — усилители (сами по себе
-# низкий уровень, вклад в комбинациях).
-WEIGHT_OUTLIER = 55       # правило 1: выброс суммы относительно медианы счёта
+# Веса зафиксированы условием кейса: 30 / 20 / 30 / 25 / 25 и усилитель +10.
+# Транзакция с одним сильным правилом остаётся в среднем уровне, а высокий
+# уровень (≥70) требует сочетания нескольких независимых сигналов. Это
+# защищает от ложных срабатываний по одному признаку.
+WEIGHT_OUTLIER = 30       # правило 1: выброс суммы относительно медианы счёта
 WEIGHT_TIME = 20          # правило 2: ночь или серия переводов
-WEIGHT_TRANSIT = 45       # правило 3: транзит получателя
-WEIGHT_NEW_ACCOUNT = 40   # правило 4: молодой счёт с крупными отправками
-WEIGHT_GEO_JUMP = 30      # правило 5: гео-прыжок
-WEIGHT_ROUND_BELOW = 15   # усилитель: сумма чуть ниже круглого порога
+WEIGHT_TRANSIT = 30       # правило 3: транзит получателя
+WEIGHT_NEW_ACCOUNT = 25   # правило 4: молодой счёт с крупными отправками
+WEIGHT_GEO_JUMP = 25      # правило 5: гео-прыжок
+WEIGHT_ROUND_BELOW = 10   # усилитель: сумма чуть ниже круглого порога
 
 # --- Пороги и окна (калибровка) ----------------------------------------------
 OUTLIER_MEDIAN_MULT = 5.0        # правило 1: сумма ≥ 5× медианы исходящих; при нехватке подозрительных калибровка 5×→4×
 BURST_WINDOW_MIN = 10            # правило 2: окно серии, минут
 BURST_MIN_TX = 4                 # правило 2: ≥4-я операция отправителя в окне
 TRANSIT_WINDOW_MIN = 60          # правило 3: скользящее окно транзита, минут
-TRANSIT_MIN_RECEIVED = 10_000.0  # правило 3: получатель получил ≥10 000 ₸
+TRANSIT_MIN_RECEIVED = 0.0        # правило 3: порог минимальной суммы не задан условием
 TRANSIT_FORWARD_RATIO = 0.90     # правило 3: и отправил ≥90% полученного дальше
 NEW_ACCOUNT_MAX_AGE = 30         # правило 4: счёт моложе 30 дней
 NEW_ACCOUNT_FIRST_DAY_SUM = 100_000.0  # правило 4: в первые сутки отправил ≥100 000 ₸
@@ -51,7 +48,9 @@ def _fmt_thousands(value: float) -> str:
     return f"{value:,.0f}".replace(",", " ")
 
 
-def _night_reason(ts: pd.Timestamp) -> str:
+def _night_reason(ts) -> str:
+    if pd.isna(ts):
+        return ""
     return f"перевод в {ts.hour:02d}:{ts.minute:02d} ночи"
 
 
@@ -62,7 +61,7 @@ def _outlier_flags(df: pd.DataFrame, features: dict[str, dict]) -> tuple[pd.Seri
     )
     med = df["sender_account"].map(medians)
     ratio = df["amount"] / med
-    hit = (med.notna() & (ratio >= OUTLIER_MEDIAN_MULT)).fillna(False).astype(bool)
+    hit = (med.notna() & (med > 0) & (ratio >= OUTLIER_MEDIAN_MULT)).fillna(False).astype(bool)
     reason = ratio.map(lambda x: f"сумма в {x:.1f} раза выше обычной для счёта")
     return hit, reason
 
@@ -76,13 +75,16 @@ def _time_flags(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     burst_mask = pd.Series(False, index=df.index)
     burst_reason = pd.Series("", index=df.index, dtype="object")
     window = np.timedelta64(int(pd.Timedelta(minutes=BURST_WINDOW_MIN).total_seconds()), "s")
-    ordered = df[["sender_account", "timestamp"]].sort_values(
-        ["sender_account", "timestamp"], kind="stable"
+    ordered = df.loc[df["timestamp"].notna(), ["sender_account", "timestamp", "transaction_id"]].sort_values(
+        ["sender_account", "timestamp", "transaction_id"], kind="stable"
     )
     for _, g in ordered.groupby("sender_account", sort=False):
         ts = g["timestamp"].to_numpy()
+        # Число переводов отправителя в окне [t - 10 мин, t] — симметрично для
+        # всех операций с одинаковым временем (порядок строк не влияет).
         left = np.searchsorted(ts, ts - window, side="left")
-        counts = np.arange(len(ts)) - left + 1
+        right = np.searchsorted(ts, ts, side="right")
+        counts = right - left
         hit = counts >= BURST_MIN_TX
         if hit.any():
             burst_mask.loc[g.index[hit]] = True
@@ -113,8 +115,9 @@ def _transit_flags(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     reason = pd.Series("", index=df.index, dtype="object")
 
     send_events: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
-    ordered_sent = df[["sender_account", "timestamp", "amount"]].sort_values(
-        ["sender_account", "timestamp"], kind="stable"
+    valid_sent = df["timestamp"].notna() & df["amount"].notna()
+    ordered_sent = df.loc[valid_sent, ["sender_account", "timestamp", "amount", "transaction_id"]].sort_values(
+        ["sender_account", "timestamp", "transaction_id"], kind="stable"
     )
     for sender, g in ordered_sent.groupby("sender_account", sort=False):
         ts = g["timestamp"].to_numpy()
@@ -123,8 +126,9 @@ def _transit_flags(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
 
     win = np.timedelta64(int(pd.Timedelta(minutes=TRANSIT_WINDOW_MIN).total_seconds()), "s")
 
-    ordered_recv = df[["receiver_account", "timestamp", "amount"]].sort_values(
-        ["receiver_account", "timestamp"], kind="stable"
+    valid_recv = df["timestamp"].notna() & df["amount"].notna()
+    ordered_recv = df.loc[valid_recv, ["receiver_account", "timestamp", "amount", "transaction_id"]].sort_values(
+        ["receiver_account", "timestamp", "transaction_id"], kind="stable"
     )
     for receiver, g_in in ordered_recv.groupby("receiver_account", sort=False):
         recv_ts = g_in["timestamp"].to_numpy()
@@ -190,47 +194,54 @@ def _geo_jump_flags(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     """Правило 5: у отправителя операции из разных городов с интервалом <3 ч.
 
     Операции счёта — все строки, где счёт участвует (отправка И получение:
-    город в строке — город проведения операции). Пара соседних по времени
-    операций из разных городов с интервалом <3 ч флагает ПОЗДНЮЮ отправку
-    этого счёта — перемещение физически невозможно. Город «unknown» не
-    считается доказательством. O(n) на отсортированных событиях.
+    город в строке — город проведения операции). Сравниваем каждую операцию с
+    предыдущей операцией в ДРУГОМ известном городе (события с городом «unknown»
+    не сбрасывают последнюю известную локацию). Если разница меньше 3 часов —
+    флагаем ПОЗДНЮЮ отправку этого счёта: перемещение физически невозможно.
+    Город «unknown» не считается доказательством. O(n) на отсортированных событиях.
     """
     mask = pd.Series(False, index=df.index)
     reason = pd.Series("", index=df.index, dtype="object")
     if "city" not in df.columns:
         return mask, reason
 
-    out_part = df[["timestamp", "sender_account", "city"]].copy()
-    out_part.columns = ["ts", "acc", "city"]
-    out_part["tx"] = df.index
+    out_part = df[["timestamp", "sender_account", "city", "transaction_id"]].copy()
+    out_part.columns = ["ts", "acc", "city", "tid"]
     out_part["is_out"] = True
-    in_part = df[["timestamp", "receiver_account", "city"]].copy()
-    in_part.columns = ["ts", "acc", "city"]
-    in_part["tx"] = df.index
+    in_part = df[["timestamp", "receiver_account", "city", "transaction_id"]].copy()
+    in_part.columns = ["ts", "acc", "city", "tid"]
     in_part["is_out"] = False
+    out_part["row"] = df.index
+    in_part["row"] = df.index
 
-    ev = pd.concat([out_part, in_part]).sort_values(["acc", "ts", "tx"], kind="stable")
-    ev["prev_city"] = ev.groupby("acc", sort=False)["city"].shift(1)
-    ev["prev_ts"] = ev.groupby("acc", sort=False)["ts"].shift(1)
-    prev_city = ev["prev_city"]
-    prev_ts = ev["prev_ts"]
-    gap_h = (ev["ts"] - prev_ts).dt.total_seconds() / 3600.0
-    hit = (
-        ev["is_out"]
-        & (ev["city"] != prev_city)
-        & prev_city.notna()
-        & (ev["city"] != UNKNOWN_CITY)
-        & (prev_city != UNKNOWN_CITY)
-        & gap_h.notna()
-        & (gap_h < GEO_JUMP_WINDOW_H)
-    )
-    hit = hit.fillna(False)
-    for tx in ev.loc[hit, "tx"].unique():
-        g = ev.loc[hit & (ev["tx"] == tx)]
-        row = g.iloc[0]
-        mask.loc[tx] = True
-        h = float((row["ts"] - row["prev_ts"]).total_seconds() / 3600.0)
-        reason.loc[tx] = f"операции в городах {row['prev_city']} и {row['city']} с разницей {h:.1f} ч"
+    ev = pd.concat([out_part, in_part], ignore_index=True)
+    ev = ev.loc[ev["ts"].notna()].sort_values(["acc", "ts", "tid"], kind="stable")
+    window = pd.Timedelta(hours=GEO_JUMP_WINDOW_H)
+    seen_tx: set = set()
+    for acc, g in ev.groupby("acc", sort=False):
+        last_city = None
+        last_ts = None
+        for tid, row_idx, ts, city, is_out in zip(
+            g["tid"].tolist(), g["row"].tolist(), g["ts"].tolist(),
+            g["city"].tolist(), g["is_out"].tolist()
+        ):
+            if not isinstance(city, str) or not city or city == UNKNOWN_CITY:
+                continue
+            if (
+                is_out
+                and last_city is not None
+                and city != last_city
+                and (ts - last_ts) < window
+            ):
+                if tid not in seen_tx:
+                    seen_tx.add(tid)
+                    mask.loc[row_idx] = True
+                    h = (ts - last_ts).total_seconds() / 3600.0
+                    reason.loc[row_idx] = (
+                        f"операции в городах {last_city} и {city} с разницей {h:.1f} ч"
+                    )
+            last_city = city
+            last_ts = ts
     return mask, reason
 
 
@@ -273,9 +284,9 @@ RULE_META: dict[str, dict] = {
         "short": "Транзит",
         "weight": WEIGHT_TRANSIT,
         "description": (
-            "Получатель получил не менее "
-            f"{_fmt_thousands(TRANSIT_MIN_RECEIVED)} ₸ и в течение {TRANSIT_WINDOW_MIN} минут "
-            f"отправил дальше не менее {int(TRANSIT_FORWARD_RATIO * 100)}% поступившей суммы."
+            "Получатель получил средства и в течение "
+            f"{TRANSIT_WINDOW_MIN} минут отправил дальше не менее "
+            f"{int(TRANSIT_FORWARD_RATIO * 100)}% поступившей суммы."
         ),
     },
     "new_account": {
@@ -315,6 +326,13 @@ def build_rule_flags(df: pd.DataFrame, features: dict[str, dict] | None = None) 
     `<rule>_weight`, `<rule>_reason` (пустая строка, если правило не сработало)."""
     if features is None:
         features = build_features(df)
+
+    if df.empty:
+        flags = pd.DataFrame(index=df.index)
+        for name in RULE_NAMES:
+            flags[f"{name}_weight"] = pd.Series(dtype=int)
+            flags[f"{name}_reason"] = pd.Series(dtype=object)
+        return flags
 
     parts = {}
     hit, reason = _outlier_flags(df, features)

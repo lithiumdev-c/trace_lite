@@ -24,6 +24,7 @@ from core import assistant
 from core.export import account_report_csv, results_csv_bytes
 from core.graph import (
     build_graph,
+    build_period_graph,
     chain_subgraph,
     counterparties_table,
     edge_transactions,
@@ -37,7 +38,7 @@ from core.scoring import THRESHOLD_SUSPICIOUS, level, score_accounts, score_tran
 
 ROOT = Path(__file__).resolve().parent
 DEMO_PATH = ROOT / "data" / "transactions.csv"
-VERSION = "2.0"
+VERSION = ui.VERSION
 
 SCHEMA_HINT = (
     "Обязательные колонки: **transaction_id, timestamp, sender_account, "
@@ -53,6 +54,7 @@ GRAPH_DEFAULTS = {
     "graph_date": None,
     "graph_edge": None,
     "graph_focus": None,
+    "graph_chain": None,
 }
 
 CHAIN_GRAPH_VIEW = "chain_view_id"
@@ -100,30 +102,46 @@ def cached_graph_html(file_bytes: bytes, account: str, depth: int, min_amount: f
 def sidebar(data: dict | None, source_name: str, upload_error: str | None) -> str:
     """Статус, поиск, действия, отметки (логотип и загрузчик уже отрисованы в main)."""
     with st.sidebar:
+        st.markdown('<div class="side-section"><div class="k-label">Датасет</div></div>',
+                    unsafe_allow_html=True)
         if data is not None:
             df, report = data["df"], data["report"]
             tx_scores = data["tx_scores"]
             n_high = int((tx_scores["score"] >= THRESHOLD_SUSPICIOUS).sum())
-            st.markdown(f'<div class="side-note">источник: {ui.esc(source_name)}</div>',
-                        unsafe_allow_html=True)
+            dropped = report["invalid_dropped"] + report["duplicates_dropped"]
+            st.markdown(
+                f'<div class="side-dataset">{ui.esc(source_name)}</div>'
+                f'<div class="side-status"><span class="side-dot"></span>проверен · '
+                + (f"строк исключено: {dropped}" if dropped else "ошибок нет")
+                + "</div>",
+                unsafe_allow_html=True,
+            )
             rows = [
                 ("Транзакций", f"{report['valid']:,}".replace(",", " ")),
                 ("Счетов", str(len(data["acc_scores"]))),
                 ("Период", f"{df['timestamp'].min():%d.%m.%y} — {df['timestamp'].max():%d.%m.%y}"),
                 ("Объём, ₸", ui.fmt_amount(df["amount"].sum())),
-                ("Высокий риск", str(n_high)),
+                ("Высокий риск", f"{n_high} транз."),
             ]
             for k, v in rows:
                 st.markdown(f'<div class="side-metric"><span class="k">{k}</span>'
                             f'<span class="v">{v}</span></div>', unsafe_allow_html=True)
-        elif upload_error:
-            st.markdown('<div class="side-note">файл не загружен — см. ошибку в основной части</div>',
-                        unsafe_allow_html=True)
+        else:
+            st.markdown(
+                f'<div class="side-dataset">{ui.esc(source_name)}</div>'
+                '<div class="side-status side-status-error"><span class="side-dot"></span>'
+                'ошибка проверки</div>',
+                unsafe_allow_html=True,
+            )
 
         st.markdown('<div class="side-section"><div class="k-label">Поиск счёта</div></div>',
                     unsafe_allow_html=True)
         query = st.text_input("ID счёта, например ACC0042", key="global_search",
-                              label_visibility="collapsed")
+                              placeholder="ACC0042", label_visibility="collapsed")
+        if data is not None and (query or "").strip():
+            accounts_all = data["acc_scores"]["account_id"].tolist()
+            found = _pick_account_from_query(accounts_all, query)
+            st.caption(f"Найден: {found}" if found else "Счёт с таким ID не найден")
 
         st.markdown('<div class="side-section"><div class="k-label">Действия</div></div>',
                     unsafe_allow_html=True)
@@ -181,32 +199,6 @@ def _pick_account_from_query(accounts_all: list[str], query: str) -> str | None:
 def tab_data(data: dict) -> None:
     df, report = data["df"], data["report"]
 
-    st.markdown(
-        f"""
-        <div class="hero">
-          <div class="wordmark">{ui.logo_svg(height=30)}</div>
-          <div class="tagline-mono">Follow the money · Reveal the network · Protect the people</div>
-          <h1 class="t-hero">Детерминированный анализ<br>финансовых потоков</h1>
-          <div class="lede">TRACE Lite оценивает каждую транзакцию по пяти правилам
-          и выдаёт объяснимый риск-скор: почему операция подозрительна, как связаны
-          счета и куда ушли деньги. Никаких «чёрных ящиков» — каждый балл можно
-          проследить до конкретного правила.</div>
-          <div class="hero-steps">
-            <div class="step"><div class="step-num">01</div>
-              <div class="step-title">Импорт CSV</div>
-              <div class="step-desc">Валидация схемы и значений; битые строки не останавливают анализ.</div></div>
-            <div class="step"><div class="step-num">02</div>
-              <div class="step-title">Скоринг правил</div>
-              <div class="step-desc">Пять правил + усилитель, скор 0–100 с объяснением каждого балла.</div></div>
-            <div class="step"><div class="step-num">03</div>
-              <div class="step-title">Граф и цепочки</div>
-              <div class="step-desc">Связи счетов и возможные цепочки посредников — с лентой шагов.</div></div>
-          </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
     dropped, dups = report["invalid_dropped"], report["duplicates_dropped"]
     if dropped or dups:
         st.warning(f"Загружено {report['valid']} из {report['total_rows']} строк. "
@@ -224,13 +216,12 @@ def tab_data(data: dict) -> None:
     n_high_tx = int((data["tx_scores"]["score"] >= THRESHOLD_SUSPICIOUS).sum())
     ui.stat_band([
         {"value": f"{report['valid']:,}".replace(",", " "), "label": "Транзакций"},
-        {"value": str(len(accounts)), "label": "Счетов"},
+        {"value": str(len(accounts)), "label": "Уникальных счетов"},
         {"value": f"{df['timestamp'].min():%d.%m.%Y}", "label": "Начало периода"},
         {"value": f"{df['timestamp'].max():%d.%m.%Y}", "label": "Конец периода"},
         {"value": ui.fmt_amount(df["amount"].sum()), "label": "Объём, ₸",
-         "note": f"медиана перевода {ui.fmt_amount(df['amount'].median())} ₸"},
-        {"value": f"{n_high_tx} · {n_high_acc}", "label": "Высокий риск (транз. · счетов)",
-         "badge": ui.badge("высокий", THRESHOLD_SUSPICIOUS)},
+         "note": f"медиана перевода {ui.fmt_amount(df['amount'].median())} ₸ · "
+                 f"высокий риск: {n_high_tx} транз. / {n_high_acc} счетов"},
     ])
 
     left, right = st.columns([1.35, 1])
@@ -322,20 +313,18 @@ def tab_analysis(data: dict) -> None:
 
     c1, c2 = st.columns([1, 1.4])
     with c1:
-        ui.chart_head("Распределение риск-скоров", "пунктир — порог подозрительности 70")
+        ui.chart_head("Распределение риск-скоров", "пунктир — порог 70")
         st.plotly_chart(ch.risk_distribution_fig(tx_scores), width="stretch", config=ch.STATS_CONFIG)
     with c2:
-        ui.chart_head("Объём переводов по дням",
-                      "белым — объём операций с высоким риском")
+        ui.chart_head("Объём переводов по дням", "белым — высокий риск")
         st.plotly_chart(ch.daily_volume_fig(df, tx_scores), width="stretch", config=ch.STATS_CONFIG)
 
     c3, c4 = st.columns(2)
     with c3:
-        ui.chart_head("Какие правила срабатывают",
-                      "белым — срабатывания, приведшие к скору ≥ 70")
+        ui.chart_head("Какие правила срабатывают", "белым — вклад в скор ≥ 70")
         st.plotly_chart(ch.rule_breakdown_fig(tx_scores), width="stretch", config=ch.STATS_CONFIG)
     with c4:
-        ui.chart_head("Счета с максимальным риском", "топ-10 по скору счёта")
+        ui.chart_head("Счета с максимальным риском", "топ-10 по скору")
         st.plotly_chart(ch.top_accounts_fig(acc_scores), width="stretch", config=ch.STATS_CONFIG)
 
     c5, c6 = st.columns(2)
@@ -397,8 +386,7 @@ def tab_analysis(data: dict) -> None:
             "receiver_account": "Получатель", "amount": "Сумма, ₸", "channel": "Канал",
             "city": "Город", "score": "Скор", "reasons": "Причины"})
         disp["Причины"] = disp["Причины"].apply(
-            lambda rs: (rs[0] + (f"  (+ ещё {len(rs) - 1})" if isinstance(rs, list) and len(rs) > 1 else ""))
-            if isinstance(rs, list) and rs else "—")
+            lambda rs: ui.reason_summary(rs, 1) if isinstance(rs, list) and rs else "—")
         disp = disp[["ID", "Время", "Отправитель", "Получатель", "Сумма, ₸", "Метка",
                      "Скор", "Причины"]]
         event = st.dataframe(
@@ -430,10 +418,18 @@ def tab_analysis(data: dict) -> None:
     ui.section_head("05", "Профиль счёта",
                     "Скор счёта, его операции и связи. Выберите счёт — данные обновятся ниже.")
     accounts_all = acc_scores["account_id"].tolist()
+    lookup = st.text_input("Найти счёт по ID", key="acc_lookup",
+                           placeholder="например, ACC0042")
+    if lookup.strip():
+        match = _pick_account_from_query(accounts_all, lookup)
+        if match and st.session_state.get("acc_pick") != match:
+            st.session_state["acc_pick"] = match
+        elif not match:
+            st.caption("Счёт с таким ID не найден — показан предыдущий выбор.")
     acc_sel = st.selectbox(
         "Выберите счёт", ["(нет)"] + accounts_all, key="acc_pick",
         format_func=lambda a: f"{a} — скор {score_map[a][0]}" if a in score_map else a,
-        help="Полный профиль: причины риска, обороты, участие в цепочках, экспорт отчёта.")
+        help="Список отсортирован по риску. Можно печатать ID, чтобы найти счёт.")
     if acc_sel != "(нет)":
         render_account_profile(acc_sel, data)
 
@@ -529,8 +525,10 @@ def render_account_profile(acc: str, data: dict) -> None:
             unsafe_allow_html=True,
         )
         st.markdown("**Почему этот скор**")
-        st.markdown(ui.plain_reason_list(reasons) or
-                    "Правила не сработали: поведение счёта близко к обычному.")
+        if reasons:
+            st.markdown(ui.plain_reason_list(reasons), unsafe_allow_html=True)
+        else:
+            st.caption("Правила не сработали: поведение счёта близко к обычному.")
     with c2:
         st.markdown(ui.badge(lvl, score), unsafe_allow_html=True)
         st.write("")
@@ -581,6 +579,7 @@ def _apply_graph_center(acc: str | None) -> None:
     if acc:
         st.session_state["graph_focus"] = acc
         st.session_state["graph_edge"] = None
+        st.session_state["graph_chain"] = None
         st.session_state["graph_nonce"] = st.session_state.get("graph_nonce", 0) + 1
 
 
@@ -628,6 +627,7 @@ def tab_graph(data: dict, file_bytes: bytes, query: str) -> None:
         if cand:
             st.session_state["graph_focus"] = cand
             st.session_state["graph_edge"] = None
+            st.session_state["graph_chain"] = None
             st.session_state["graph_nonce"] = st.session_state.get("graph_nonce", 0) + 1
     elif not q_now:
         st.session_state["_graph_query_applied"] = ""
@@ -640,7 +640,7 @@ def tab_graph(data: dict, file_bytes: bytes, query: str) -> None:
     elif q_now and st.session_state.get("_graph_query_applied") == q_now and cand is None:
         pass
 
-    f1, f2, f3 = st.columns([2.2, 1.2, 1.2])
+    f1, f2, f3 = st.columns([2.4, 1.2, 1.0])
     with f1:
         st.selectbox("Счёт-центр", options=accounts_all,
                      index=accounts_all.index(acc_sel),
@@ -648,24 +648,27 @@ def tab_graph(data: dict, file_bytes: bytes, query: str) -> None:
                      key=f"graph_acc_{st.session_state.get('graph_nonce', 0)}",
                      on_change=lambda: st.session_state.update(
                          graph_focus=st.session_state[f"graph_acc_{st.session_state.get('graph_nonce', 0)}"],
-                         graph_edge=None),
+                         graph_edge=None, graph_chain=None),
                      help="Центр исследования: показываются его контрагенты и их связи.")
     with f2:
         st.radio("Шаги", [1, 2], horizontal=True, format_func=lambda d: f"{d} шаг",
                  key="graph_depth",
                  help="1 — прямые соседи счёта, 2 — соседи соседей (граф будет плотнее).")
     with f3:
+        st.write("")
         st.button("Сбросить граф", width="stretch", on_click=_reset_graph,
                   help="Вернуть стартовый вид: центр — счёт с максимальным риском, "
                        "фильтры по умолчанию.")
 
-    f4, f5, f6, f7 = st.columns([1.5, 1.6, 1.3, 1])
+    dmin = df["timestamp"].min().date()
+    dmax = df["timestamp"].max().date()
+    if st.session_state.get("graph_date") is None:
+        st.session_state["graph_date"] = (dmin, dmax)
+    f4, f5, f6, f7 = st.columns([1.35, 1.35, 1.7, 0.9])
     with f4:
-        dmin = df["timestamp"].min().date()
-        dmax = df["timestamp"].max().date()
-        st.date_input("Период", value=(dmin, dmax), min_value=dmin, max_value=dmax,
+        st.date_input("Период", min_value=dmin, max_value=dmax,
                       key="graph_date", format="DD.MM.YYYY",
-                      help="Граф строится только по переводам за выбранный период.")
+                      help="В граф и таблицы связей попадают только переводы за выбранный период.")
     with f5:
         st.slider("Мин. сумма перевода, ₸", 0, 500_000, step=10_000, key="graph_min_amt",
                   help="Скрыть мелкие переводы, чтобы граф не засорялся.")
@@ -683,29 +686,49 @@ def tab_graph(data: dict, file_bytes: bytes, query: str) -> None:
     date_range = st.session_state["graph_date"]
     if isinstance(date_range, pd.Timestamp):
         date_range = (date_range.date(), date_range.date())
+    if not date_range or len(date_range) != 2 or date_range[0] is None or date_range[1] is None:
+        date_range = (dmin, dmax)
 
-    part = _filter_df_for_graph(df, date_range, min_amt)
+    period_graph, part = build_period_graph(
+        df, data["tx_scores"], score_map,
+        start=date_range[0], end=date_range[1], min_amount=min_amt,
+    )
     if part.empty:
         ui.empty_state("За выбранный период и фильтры переводов нет",
                        "Ослабьте условия: расширьте период или снизьте минимальную сумму.")
         ui.disclaimer()
         return
     if acc_sel not in set(part["sender_account"]) | set(part["receiver_account"]):
-        st.info(f"Счёт {acc_sel} не участвует в переводах за выбранный период — "
-                "граф построен по данным, но центр покажет только соседей по другим правилам.")
+        st.info(f"Счёт {acc_sel} не участвует в переводах за выбранный период. "
+                "Выберите другой счёт-центр или расширьте период.")
 
-    sub = neighbors_subgraph(data["graph"], acc_sel, depth=depth, min_amount=min_amt,
-                             risk_filter=risk_tuple, score_map=score_map)
+    chain_view = st.session_state.get("graph_chain")
+    if chain_view:
+        chain_view = [a for a in chain_view if a in period_graph]
+    if chain_view and len(chain_view) >= 2:
+        sub = chain_subgraph(period_graph, chain_view, max_nodes=24)
+        st.markdown(
+            '<div class="note-box">Режим цепочки: показаны участники выбранной цепочки и '
+            'их ближайшие связи. Чтобы выйти из режима, выберите другой счёт-центр, '
+            'нажмите на узел или «Сбросить граф».</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        chain_view = None
+        sub = neighbors_subgraph(period_graph, acc_sel, depth=depth,
+                                 risk_filter=risk_tuple, score_map=score_map)
 
     graph_col, panel_col = st.columns([1.5, 1])
     with graph_col:
         show_amounts = bool(st.session_state["graph_show_amt"])
+        graph_height = 340 if sub.number_of_nodes() <= 6 else 520
         fig, meta = ch.graph_figure(
             sub, score_map, acc_sel,
+            chain_accounts=chain_view,
             show_amounts=show_amounts,
             selected_edge=st.session_state.get("graph_edge"),
-            view_key=f"graph-{st.session_state.get('graph_nonce', 0)}-{len(sub)}",
-            height=520,
+            view_key=f"graph-{st.session_state.get('graph_nonce', 0)}-{len(sub)}-{bool(chain_view)}",
+            height=graph_height,
         )
         event = st.plotly_chart(fig, width="stretch", config=ch.GRAPH_CONFIG,
                                 on_select="rerun", key="graph_plotly")
@@ -737,8 +760,10 @@ def tab_graph(data: dict, file_bytes: bytes, query: str) -> None:
     ui.section_head("02", "Связи счёта" + (" (таблица вместо плотного графа)" if dense else ""),
                     "Все контрагенты счёта, отсортированные по объёму: суммы, направления, "
                     "максимальный скор операции.")
+    st.caption(f"Период: {date_range[0]:%d.%m.%Y} — {date_range[1]:%d.%m.%Y} · "
+               f"мин. сумма: {ui.fmt_amount(min_amt)} ₸")
     st.dataframe(
-        counterparties_table(df, acc_sel, data["tx_scores"]),
+        counterparties_table(part, acc_sel, data["tx_scores"]),
         column_config={
             "account": st.column_config.TextColumn("Счёт", width="small"),
             "direction": st.column_config.TextColumn("Направление", width="small"),
@@ -789,7 +814,7 @@ def render_graph_panel(acc: str, data: dict, sub) -> None:
 
 
 def render_edge_panel(u: str, v: str, data: dict, part: pd.DataFrame) -> None:
-    txs = edge_transactions(data["df"], data["tx_scores"], u, v)
+    txs = edge_transactions(part, data["tx_scores"], u, v)
     if txs.empty:
         return
     total = float(txs["amount"].sum())
@@ -809,15 +834,19 @@ def render_edge_panel(u: str, v: str, data: dict, part: pd.DataFrame) -> None:
         """,
         unsafe_allow_html=True,
     )
+    disp = txs[["transaction_id", "timestamp", "amount", "channel", "city",
+                "score", "level", "reasons"]].copy()
+    disp["reasons"] = disp["reasons"].apply(ui.reason_summary)
     st.dataframe(
-        txs[["transaction_id", "timestamp", "amount", "channel", "city", "score", "level"]]
-        .rename(columns={
+        disp.rename(columns={
             "transaction_id": "ID", "timestamp": "Время", "amount": "Сумма, ₸",
-            "channel": "Канал", "city": "Город", "score": "Скор", "level": "Уровень"}),
+            "channel": "Канал", "city": "Город", "score": "Скор", "level": "Уровень",
+            "reasons": "Почему сработало"}),
         column_config={
             "Время": st.column_config.DatetimeColumn("Время", format="DD.MM.YYYY HH:mm"),
             "Сумма, ₸": st.column_config.NumberColumn("Сумма, ₸", format="localized"),
             "Скор": st.column_config.NumberColumn("Скор", format="%d"),
+            "Почему сработало": st.column_config.TextColumn(width="large"),
         },
         width="stretch", height=min(35 * len(txs) + 38, 260), hide_index=True,
     )
@@ -855,10 +884,12 @@ def tab_chains(data: dict) -> None:
         max_score = max((score_map.get(a, (0, []))[0] for a in chain["accounts"]), default=0)
         n_sus = sum(1 for a in chain["accounts"]
                     if score_map.get(a, (0, []))[0] >= THRESHOLD_SUSPICIOUS)
-        header = (f"{chain['chain_id']} · вход {ui.fmt_amount(chain['amount'])} ₸ · "
+        header = (f"{chain['chain_id']} · посредников {len(inter)} · "
+                  f"вход {ui.fmt_amount(chain['amount'])} ₸ · "
+                  f"всего {ui.fmt_amount(chain['total_transferred'])} ₸ · "
                   f"{len(chain['transaction_ids'])} "
                   f"{ui.plural(len(chain['transaction_ids']), 'перевод', 'перевода', 'переводов')} · "
-                  f"{chain['hours']} ч · доходит {chain['leakage_pct']}% суммы")
+                  f"{chain['hours']} ч · макс. скор {max_score}")
         with st.expander(header):
             st.markdown(
                 f"""
@@ -911,15 +942,22 @@ def tab_chains(data: dict) -> None:
                 st.plotly_chart(fig, width="stretch", config=ch.GRAPH_CONFIG)
             with col_btn:
                 st.write("")
-                st.button(
+                def _open_chain_in_graph(accounts=chain["accounts"]):
+                    st.session_state.update(
+                        global_search="", graph_focus=accounts[0], graph_edge=None,
+                        graph_depth=1, graph_chain=list(accounts),
+                        graph_nonce=st.session_state.get("graph_nonce", 0) + 1,
+                    )
+                    st.session_state["_graph_query_applied"] = ""
+
+                if st.button(
                     "Открыть в графе",
                     key=f"chain_to_graph_{chain['chain_id']}",
-                    on_click=lambda a=chain["accounts"][0]: st.session_state.update(
-                        global_search="", graph_focus=a, graph_edge=None,
-                        graph_depth=2, graph_nonce=st.session_state.get("graph_nonce", 0) + 1),
+                    on_click=_open_chain_in_graph,
                     help=f"Сделать {chain['accounts'][0]} центром сети на вкладке «Граф связей».",
                     width="stretch",
-                )
+                ):
+                    ui.goto_tab(2)
                 for a in chain["accounts"]:
                     if score_map.get(a, (0, []))[0] >= THRESHOLD_SUSPICIOUS:
                         ui.mark_button("acc", a, ("acc", a) in st.session_state["marked"],
@@ -943,12 +981,12 @@ def main() -> None:
     with st.sidebar:
         st.markdown(ui.logo_svg(height=24), unsafe_allow_html=True)
         st.caption("Детерминированный AML-анализ для банковского аналитика.")
-        uploaded = st.file_uploader(
-            "CSV с транзакциями", type=["csv"],
-            help="Загрузите свой CSV или работайте с демо-датасетом (загружается автоматически).")
 
-    if uploaded is not None:
-        file_bytes, source_name = uploaded.getvalue(), uploaded.name
+    # Загрузчик живёт на вкладке «Данные» (ключ uploader); его значение
+    # сохраняется в session_state, поэтому доступно до отрисовки вкладок.
+    hero_file = st.session_state.get("uploader")
+    if hero_file is not None and hasattr(hero_file, "getvalue"):
+        file_bytes, source_name = hero_file.getvalue(), hero_file.name
     else:
         file_bytes, source_name = DEMO_PATH.read_bytes(), f"{DEMO_PATH.name} (демо)"
 
@@ -962,18 +1000,31 @@ def main() -> None:
 
     query = sidebar(data, source_name, load_error)
 
+    tabs = st.tabs(["Данные", "Анализ", "Граф связей", "Цепочки"])
+    with tabs[0]:
+        ui.hero_upload_panel()
+        if data is None:
+            st.error(f"**Не удалось загрузить файл.** {load_error}")
+            st.info(SCHEMA_HINT)
+            with st.expander("Как исправить файл", expanded=True):
+                st.markdown(
+                    "- Сохраните таблицу как **CSV в кодировке UTF-8** (запятая — разделитель).\n"
+                    "- Проверьте заголовок: обязательные колонки — transaction_id, timestamp, "
+                    "sender_account, receiver_account, amount.\n"
+                    "- Суммы — числа больше нуля; даты — распознаваемый формат.\n"
+                    "- Строки с битыми значениями не ломают анализ: они исключаются, "
+                    "а отчёт покажет, сколько и почему.")
+            ui.disclaimer()
+        else:
+            tab_data(data)
+
     if data is None:
-        st.error(f"**Не удалось загрузить файл.** {load_error}")
-        st.info(SCHEMA_HINT)
-        with st.expander("Как исправить файл", expanded=True):
-            st.markdown(
-                "- Сохраните таблицу как **CSV в кодировке UTF-8** (запятая — разделитель).\n"
-                "- Проверьте заголовок: обязательные колонки — transaction_id, timestamp, "
-                "sender_account, receiver_account, amount.\n"
-                "- Суммы — числа больше нуля; даты — распознаваемый формат.\n"
-                "- Строки с битыми значениями не ломают анализ: они исключаются, "
-                "а отчёт покажет, сколько и почему.")
-        ui.disclaimer()
+        for tab in tabs[1:]:
+            with tab:
+                ui.empty_state("Данные не загружены",
+                               "Загрузите корректный CSV на вкладке «Данные» — после этого "
+                               "здесь появятся анализ, граф связей и цепочки.")
+                ui.disclaimer()
         return
 
     # Детали цепочек считаются один раз и складываются в кэш конвейера.
@@ -984,9 +1035,6 @@ def main() -> None:
                                                     data["tx_scores"], data["score_map"])
         }
 
-    tabs = st.tabs(["Данные", "Анализ", "Граф связей", "Цепочки"])
-    with tabs[0]:
-        tab_data(data)
     with tabs[1]:
         tab_analysis(data)
     with tabs[2]:
@@ -998,9 +1046,9 @@ def main() -> None:
     if assistant.is_enabled():
         st.divider()
         st.markdown("**ИИ-ассистент «Объясни счёт»** — черновик для аналитика")
-        st.caption("LLM получает только обезличенные агрегаты счёта (порядки величин, без "
-                   "привязки к реальным лицам). Ответ — черновик, не заключение; "
-                   "на риск-скор он не влияет.")
+        st.caption("LLM получает только обезличенные агрегаты счёта (порядки величин, "
+                   "классы сработавших правил, без сумм, городов и контрагентов). "
+                   "Ответ — черновик, не заключение; на риск-скор он не влияет.")
         acc_scores = data["acc_scores"]
         acc = st.selectbox("Счёт", acc_scores["account_id"].tolist(), key="llm_acc")
         if acc in data["score_map"]:
@@ -1020,7 +1068,20 @@ def main() -> None:
                     "first_ts": None, "last_ts": None,
                 }
                 n_chains = sum(1 for c in data["chains"] if acc in c["accounts"])
-                aggregates = assistant.make_aggregates(acc, score, level(score), reasons,
+                from core.rules import RULE_META
+                acc_ids = set(data["df"].loc[
+                    (data["df"]["sender_account"] == acc) | (data["df"]["receiver_account"] == acc),
+                    "transaction_id"])
+                triggered = sorted({
+                    key
+                    for tids, rules in zip(data["tx_scores"]["transaction_id"], data["tx_scores"]["rules"])
+                    if tids in acc_ids
+                    for key in rules
+                })
+                # В LLM уходят только названия классов правил и обезличенные
+                # агрегаты: без сумм операций, городов, контрагентов и текстов причин.
+                rule_labels = [RULE_META[k]["label"] for k in triggered if k in RULE_META]
+                aggregates = assistant.make_aggregates(acc, score, level(score), rule_labels,
                                                         profile, n_chains)
                 st.session_state["llm_draft"][acc] = assistant.explain_account(aggregates)
         draft = st.session_state["llm_draft"].get(acc)

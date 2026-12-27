@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import html
+import json
 import math
 import textwrap
 from pathlib import Path
@@ -15,15 +16,18 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.rules import RULE_META
+from core.scoring import THRESHOLD_SUSPICIOUS
 
 ROOT = Path(__file__).resolve().parent
 CSS_PATH = ROOT / "assets" / "style.css"
 
-VERSION = "2.0"
-THRESHOLD = 70
+VERSION = "2.1"
+THRESHOLD = THRESHOLD_SUSPICIOUS
 
-LEVELS_RU = ("низкий", "средний", "высокий")
 LEVEL_EN = {"высокий": "HIGH", "средний": "MED", "низкий": "LOW"}
+
+#: Порядок вкладок — используется клиентским переключателем goto_tab().
+TAB_LABELS = ("Данные", "Анализ", "Граф связей", "Цепочки")
 
 _DISCLAIMER = (
     "Риск-скор — механизм приоритизации, а не доказательство. Обнаруженные "
@@ -54,10 +58,10 @@ def html_out(markup: str) -> None:
 
 def logo_svg(height: int = 22, with_wordmark: bool = True) -> str:
     """Знак «восходящий след»: ступенчатая траектория перевода, переходящая
-    в стрелку роста. Читается одновременно как график, направление и путь денег.
+    в стрелку направления. Читается одновременно как график, путь денег и след.
 
-    Композиция: приглушённый квадрат-источник → три ступени вверх → белая
-    стрелка. Всё в монохроме, без градиентов и скруглений.
+    Композиция: приглушённый квадрат-источник → три ступени → белая стрелка.
+    Всё в монохроме, без градиентов и скруглений.
     """
     width = round(height * 36 / 32)
     glyph = (
@@ -81,23 +85,25 @@ def logo_svg(height: int = 22, with_wordmark: bool = True) -> str:
 def goto_tab(index: int) -> None:
     """Переключает активную вкладку st.tabs клиентским кликом (без перезагрузки).
 
-    Нужен для действий «Показать на графе» из таблицы и цепочек: состояние
+    Нужен для действий «Открыть в графе» / «Профиль счёта»: состояние
     (центр графа, фильтры) уже записано в session_state, остаётся показать вкладку.
-    Если браузер запретил доступ к родительскому документу, просто ничего не делает —
-    пользователь переходит вручную.
+    Если браузер запретил доступ к родительскому документу, просто ничего не делает.
     """
+    labels = json.dumps(list(TAB_LABELS), ensure_ascii=False)
+    idx = int(index)
     components.html(
         "<script>(function(){try{"
         "var d=window.parent.document;"
-        "var tabs=d.querySelectorAll('section[data-testid=\"stTabs\"] button[data-baseweb=\"tab\"]');"
-        f"if(tabs&&tabs[{int(index)}]){{tabs[{int(index)}].click();}}"
+        "var tabs=d.querySelectorAll('[data-testid=\"stTabs\"] [role=\"tab\"]');"
+        f"var labels={labels};"
+        "for(var i=0;i<tabs.length;i++){"
+        "var txt=(tabs[i].innerText||'').replace(/\\s+/g,' ').trim();"
+        f"if(txt===labels[{idx}]){{tabs[i].click();return;}}"
+        "}"
+        f"if(tabs&&tabs[{idx}]){{tabs[{idx}].click();}}"
         "}catch(e){}})();</script>",
         height=0,
     )
-
-
-def brand_mark(height: int = 22) -> str:
-    return logo_svg(height=height, with_wordmark=True)
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +171,7 @@ def badge_compact(level_name: str, score: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Дисклеймер и заголовки
+# Дисклеймер, уведомления, заголовки
 # ---------------------------------------------------------------------------
 
 
@@ -177,36 +183,48 @@ def disclaimer(text: str | None = None) -> None:
     )
 
 
-def tab_header(eyebrow: str, title: str, description: str, meta: str = "") -> None:
-    meta_html = f'<div class="tab-meta">{meta}</div>' if meta else ""
+_NOTICE_MARKS = {"ok": "OK", "warn": "!", "error": "ERR", "info": "i"}
+
+
+def notice(kind: str, title: str, text: str = "") -> None:
+    """Монохромное уведомление: смысл несут метка и граница, а не цвет."""
+    mark = _NOTICE_MARKS.get(kind, "i")
+    text_html = f'<span class="n-text">{esc(text)}</span>' if text else ""
     st.markdown(
-        f"""
-        <div class="tab-head">
-          <div class="tab-head-main">
-            <div class="eyebrow">{esc(eyebrow)}</div>
-            <h2 class="t-title">{esc(title)}</h2>
-            <p class="t-lede">{esc(description)}</p>
-          </div>
-          {meta_html}
-        </div>
-        """,
+        f'<div class="notice notice-{esc(kind)}"><span class="n-mark">{esc(mark)}</span>'
+        f'<div class="n-body"><span class="n-title">{esc(title)}</span>{text_html}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def page_head(eyebrow: str, title: str, description: str, meta: str = "") -> None:
+    """Шапка вкладки: что это за экран, зачем он и что важно на нём."""
+    meta_html = f'<div class="page-meta">{esc(meta)}</div>' if meta else ""
+    st.markdown(
+        f'<div class="page-head"><div class="page-head-main">'
+        f'<div class="eyebrow">{esc(eyebrow)}</div>'
+        f'<h2 class="t-title">{esc(title)}</h2>'
+        f'<p class="t-lede">{esc(description)}</p></div>{meta_html}</div>',
         unsafe_allow_html=True,
     )
 
 
 def section_head(index: str, title: str, description: str = "", right: str = "") -> None:
     desc_html = f'<p class="section-desc">{esc(description)}</p>' if description else ""
-    right_html = f'<div class="section-right">{right}</div>' if right else ""
+    right_html = f'<div class="section-right">{esc(right)}</div>' if right else ""
     st.markdown(
-        f"""
-        <div class="section-head">
-          <div class="section-title-wrap">
-            <span class="section-index">{esc(index)}</span>
-            <div><h3 class="section-title">{esc(title)}</h3>{desc_html}</div>
-          </div>
-          {right_html}
-        </div>
-        """,
+        f'<div class="section-head"><div class="section-title-wrap">'
+        f'<span class="section-index">{esc(index)}</span>'
+        f'<div><h3 class="section-title">{esc(title)}</h3>{desc_html}</div></div>'
+        f"{right_html}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def chart_head(title: str, hint: str = "") -> None:
+    hint_html = f'<div class="chart-hint">{esc(hint)}</div>' if hint else ""
+    st.markdown(
+        f'<div class="chart-head"><div class="chart-title">{esc(title)}</div>{hint_html}</div>',
         unsafe_allow_html=True,
     )
 
@@ -215,14 +233,14 @@ def graph_legend() -> str:
     """Легенда графа: форма и плотность вместо цвета."""
     return (
         '<div class="graph-legend">'
-        '<span><span class="lg-dot lg-high"></span>высокий риск · ≥ 70</span>'
-        '<span><span class="lg-dot lg-mid"></span>средний · 40–69</span>'
-        '<span><span class="lg-dot lg-low"></span>низкий · 0–39</span>'
-        '<span><span class="lg-line lg-line-hot"></span>связь с высоким риском</span>'
-        '<span><span class="lg-line"></span>обычная связь</span>'
-        '<span><span class="lg-arrow">→</span>направление перевода</span>'
+        '<span><i class="lg-dot lg-high"></i>высокий риск · ≥ 70</span>'
+        '<span><i class="lg-dot lg-mid"></i>средний · 40–69</span>'
+        '<span><i class="lg-dot lg-low"></i>низкий · 0–39</span>'
+        '<span><i class="lg-line lg-line-hot"></i>связь с высоким риском</span>'
+        '<span><i class="lg-line"></i>обычная связь</span>'
+        '<span><i class="lg-arrow">→</i>направление перевода</span>'
         '<span class="lg-note">размер узла — число переводов · толщина линии — объём · '
-        "клик по узлу делает его центром, клик по связи открывает переводы</span>"
+        "клик по узлу открывает его связи, клик по линии — переводы пары</span>"
         "</div>"
     )
 
@@ -236,10 +254,11 @@ def empty_state(title: str, text: str, mark: str = "—") -> None:
     )
 
 
-def kv_rows(rows: list[tuple[str, str]]) -> str:
+def kv_rows(rows: list[tuple[str, str]], raw: bool = False) -> str:
     """Список «ключ — значение» с моноширинными значениями."""
     body = "".join(
-        f'<div class="row"><span class="k">{esc(k)}</span><span class="v">{esc(v)}</span></div>'
+        f'<div class="row"><span class="k">{esc(k)}</span>'
+        f'<span class="v">{v if raw else esc(v)}</span></div>'
         for k, v in rows
     )
     return f'<div class="detail-rows">{body}</div>'
@@ -258,14 +277,6 @@ def composition_html(items: list[dict]) -> str:
             f'<div class="comp-bar"><span style="width:{share:.1f}%"></span></div></div>'
         )
     return f'<div class="composition">{"".join(rows)}</div>'
-
-
-def chart_head(title: str, hint: str = "") -> None:
-    hint_html = f'<span class="chart-hint">{esc(hint)}</span>' if hint else ""
-    st.markdown(
-        f'<div class="chart-head"><span class="chart-title">{esc(title)}</span>{hint_html}</div>',
-        unsafe_allow_html=True,
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -356,6 +367,85 @@ def reason_summary(reasons: list[str], limit: int = 2) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Герой и импорт (вкладка «Данные»)
+# ---------------------------------------------------------------------------
+
+
+def _hero_left_html() -> str:
+    return (
+        '<div class="hero-copy">'
+        f'<div class="wordmark">{logo_svg(height=28)}</div>'
+        '<div class="hero-eyebrow">QUATATHON 2026 · AML INVESTIGATION WORKSPACE</div>'
+        '<h1 class="t-hero">Follow the money.<br>Reveal the network.<br>Protect the people.</h1>'
+        '<p class="lede">TRACE Lite — детерминированный AML-анализ для банковского аналитика. '
+        "Каждая транзакция получает объяснимый риск-скор 0–100 по пяти прозрачным правилам: "
+        "видно, почему операция попала в приоритет, как связаны счета и куда ушли деньги. "
+        "Без чёрных ящиков и автоматических обвинений.</p>"
+        '<div class="hero-tags"><span>5 правил</span><span>0–100 баллов</span>'
+        "<span>порог внимания 70</span><span>без LLM в скоринге</span></div>"
+        "</div>"
+    )
+
+
+def _rule_ledger_html() -> str:
+    order = sorted(RULE_META.items(), key=lambda kv: (-int(kv[1]["weight"]), kv[0]))
+    rows = "".join(
+        f'<div class="ledger-row">'
+        f'<span class="ledger-w">+{int(meta["weight"])}</span>'
+        f'<span class="ledger-name">{esc(meta["label"])}</span></div>'
+        for _, meta in order
+    )
+    return (
+        '<div class="ledger">'
+        '<div class="ledger-head"><span class="k-label">Как считается балл</span>'
+        '<span class="ledger-total">0–100</span></div>'
+        f"{rows}"
+        '<div class="ledger-foot">Баллы сработавших правил складываются, но не выше 100. '
+        f"Порог внимания аналитика — {THRESHOLD}: транзакции от него попадают в очередь проверки.</div>"
+        "</div>"
+    )
+
+
+def hero_upload_panel():
+    """Hero-блок вкладки «Данные» с загрузчиком CSV. Возвращает UploadedFile | None."""
+    with st.container(border=True, key="hero"):
+        left, right = st.columns([1.62, 1], gap="large", vertical_alignment="top")
+        with left:
+            st.markdown(_hero_left_html(), unsafe_allow_html=True)
+        with right:
+            st.markdown(_rule_ledger_html(), unsafe_allow_html=True)
+        st.markdown(
+            '<div class="hero-upload-rule"><span class="k-label">Импорт данных</span>'
+            '<span class="hero-upload-hint">CSV · UTF-8 · до 200 МБ · демо-датасет уже загружен</span></div>',
+            unsafe_allow_html=True,
+        )
+        uploaded = st.file_uploader(
+            "Загрузить CSV с транзакциями",
+            type=["csv"],
+            key="uploader",
+            label_visibility="collapsed",
+            help=(
+                "Обязательные колонки: transaction_id, timestamp, sender_account, "
+                "receiver_account, amount. Опционально: channel, city, sender_account_age_days."
+            ),
+        )
+        st.markdown(
+            '<div class="upload-foot">Свой файл заменит демо-датасет в текущей сессии. '
+            "Строки с ошибками не ломают анализ: они исключаются, а отчёт о проверке "
+            "показывает, сколько строк и почему.</div>",
+            unsafe_allow_html=True,
+        )
+    return uploaded
+
+
+SCHEMA_HINT = (
+    "Обязательные колонки: **transaction_id, timestamp, sender_account, "
+    "receiver_account, amount**. Опционально: channel, city, "
+    "sender_account_age_days. Кодировка UTF-8, разделитель — запятая."
+)
+
+
+# ---------------------------------------------------------------------------
 # Отметка для проверки
 # ---------------------------------------------------------------------------
 
@@ -378,7 +468,7 @@ _mark_seq = 0
 
 
 def mark_button(kind: str, ident: str, marked: bool, label: str | None = None,
-                key: str | None = None, width: str = "content") -> None:
+                key: str | None = None, width: str = "content", primary: bool = False) -> None:
     """Кнопка «Отметить для проверки» / «Снять отметку». Никаких блокировок.
 
     Один и тот же счёт может отображаться на нескольких панелях одновременно,
@@ -393,7 +483,7 @@ def mark_button(kind: str, ident: str, marked: bool, label: str | None = None,
         key=key or f"mark-{kind}-{ident}-{_mark_seq}",
         on_click=toggle_mark,
         args=(kind, ident),
-        type="secondary" if marked else "primary",
+        type="primary" if (primary and not marked) else "secondary",
         width=width,
         help="Отметка — личный список аналитика для последующей проверки. Она не блокирует счёт.",
     )
@@ -404,8 +494,16 @@ def mark_button(kind: str, ident: str, marked: bool, label: str | None = None,
 # ---------------------------------------------------------------------------
 
 
-def chain_flow_html(accounts: list[str], score_map: dict[str, tuple[int, list[str]]]) -> str:
-    """Горизонтальная схема «источник → посредники → получатель» (чистый HTML/CSS)."""
+def chain_flow_html(
+    accounts: list[str],
+    score_map: dict[str, tuple[int, list[str]]],
+    steps: list[dict] | None = None,
+) -> str:
+    """Горизонтальная схема «источник → посредники → получатель» (HTML/CSS).
+
+    На стрелках — сумма и задержка соответствующего перевода, если передан
+    ``steps`` из enrich_chains.
+    """
     parts: list[str] = []
     last = len(accounts) - 1
     for i, acc in enumerate(accounts):
@@ -419,12 +517,22 @@ def chain_flow_html(accounts: list[str], score_map: dict[str, tuple[int, list[st
             f'<div class="flow-role {role_cls}">{esc(role)}</div>'
             f'<div class="flow-acc">{esc(acc)}</div>'
             f'<div class="flow-score">{int(score)} · {LEVEL_EN[lvl]}</div>'
-            f"</div>"
+            "</div>"
         )
         if i < last:
+            amount_html = ""
+            gap_html = ""
+            if steps and i < len(steps):
+                step = steps[i]
+                amount_html = f'<span class="flow-amt">{fmt_short(step["amount"])} ₸</span>'
+                if step.get("gap_min") is not None:
+                    gap_html = f'<span class="flow-gap">через {int(step["gap_min"])} мин</span>'
             parts.append(
                 '<div class="flow-arrow" aria-hidden="true">'
-                '<span class="flow-arrow-line"></span><span class="flow-arrow-head"></span></div>'
+                f"{amount_html}"
+                '<span class="flow-arrow-row"><span class="flow-arrow-line"></span>'
+                '<span class="flow-arrow-head"></span></span>'
+                f"{gap_html}</div>"
             )
     return f'<div class="flow-wrap"><div class="flow">{"".join(parts)}</div></div>'
 
@@ -444,34 +552,33 @@ def chain_timeline_html(chain: dict) -> str:
             meta_extra = '<span class="t-chip t-chip-start">старт цепочки</span>'
         lvl = step.get("level", "низкий")
         score = int(step.get("score", 0))
+        why = reason_summary(step.get("reasons", []), 1) if score > 0 else "правила не сработали"
         steps.append(
-            f"""
-            <div class="tstep">
-              <div class="t-num">{int(step['index']):02d}</div>
-              <div class="t-main">
-                <div class="t-route">{esc(step['sender'])}<span class="arrow">→</span>{esc(step['receiver'])}</div>
-                <div class="t-meta">ID {esc(step['transaction_id'])} · {step['timestamp']:%d.%m.%Y %H:%M}
-                  · {esc(step['city'])} · канал {esc(step['channel'])}</div>
-                <div class="t-chips">{meta_extra}</div>
-              </div>
-              <div class="t-right">
-                <div class="t-amt">{fmt_amount(step['amount'])} ₸</div>
-                {badge_compact(lvl, score)}
-              </div>
-            </div>
-            """
+            '<div class="tstep">'
+            f'<div class="t-num">{int(step["index"]):02d}</div>'
+            '<div class="t-main">'
+            f'<div class="t-route">{esc(step["sender"])}<span class="arrow">→</span>{esc(step["receiver"])}</div>'
+            f'<div class="t-meta">ID {esc(step["transaction_id"])} · {step["timestamp"]:%d.%m.%Y %H:%M}'
+            f' · {esc(step["city"])} · канал {esc(step["channel"])}</div>'
+            f'<div class="t-why">{esc(why)}</div>'
+            f'<div class="t-chips">{meta_extra}</div>'
+            "</div>"
+            '<div class="t-right">'
+            f'<div class="t-amt">{fmt_amount(step["amount"])} ₸</div>'
+            f"{badge_compact(lvl, score)}"
+            "</div>"
+            "</div>"
         )
     last = chain["accounts"][-1]
     steps.append(
-        f"""
-        <div class="tstep tstep-final">
-          <div class="t-num">FIN</div>
-          <div class="t-main">
-            <div class="t-route">{esc(last)}</div>
-            <div class="t-meta">конечный получатель · дальнейшая судьба средств в датасете не прослеживается</div>
-          </div>
-          <div class="t-right"><div class="t-amt t-amt-muted">—</div></div>
-        </div>
-        """
+        '<div class="tstep tstep-final">'
+        '<div class="t-num">FIN</div>'
+        '<div class="t-main">'
+        f'<div class="t-route">{esc(last)}</div>'
+        '<div class="t-meta">конечный получатель · дальнейшая судьба средств '
+        'в датасете не прослеживается</div>'
+        "</div>"
+        '<div class="t-right"><div class="t-amt t-amt-muted">—</div></div>'
+        "</div>"
     )
     return f'<div class="timeline">{"".join(steps)}</div>'
