@@ -1,0 +1,10 @@
+<svg width="204" height="44" viewBox="0 0 204 44" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TRACE lite">
+  <!-- Восходящий след: узел-источник → ступени графика → стрелка направления -->
+  <g transform="translate(4 6)">
+    <rect x="0" y="25" width="4" height="4" fill="#8F8F8F"/>
+    <path d="M2 27 H10 V19 H18 V11 H25" fill="none" stroke="#F5F5F5" stroke-width="2.6" stroke-linejoin="miter"/>
+    <path d="M23.5 4.5 L34 11 L23.5 17.5 Z" fill="#FFFFFF"/>
+  </g>
+  <text x="54" y="30" fill="#F5F5F5" font-family="'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace" font-size="23" font-weight="600" letter-spacing="4.2">TRACE</text>
+  <text x="161" y="30" fill="#8F8F8F" font-family="'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace" font-size="13" letter-spacing="0.8">lite</text>
+</svg>
