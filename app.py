@@ -38,7 +38,7 @@ from core.scoring import THRESHOLD_SUSPICIOUS, level, score_accounts, score_tran
 
 ROOT = Path(__file__).resolve().parent
 DEMO_PATH = ROOT / "data" / "transactions.csv"
-VERSION = ui.VERSION
+VERSION = 1.0
 
 SCHEMA_HINT = (
     "Обязательные колонки: **transaction_id, timestamp, sender_account, "
