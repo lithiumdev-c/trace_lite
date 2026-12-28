@@ -1,0 +1,356 @@
+/* ==========================================================================
+   TRACE Lite — winter layer (used only while "Зимний режим" is enabled).
+   Flat midnight surfaces, fine hairlines, restrained icy-blue accent and
+   rare champagne for risk emphasis. The only seasonal effect is snowfall.
+   ========================================================================== */
+
+:root {
+  --bg:          #070A0F;
+  --panel:       #0C1118;
+  --panel-2:     #111822;
+  --line:        #1C2531;
+  --line-strong: #304052;
+  --ink:         #EDF1F5;
+  --muted:       #8C97A5;
+  --faint:       #576372;
+  --accent:      #AFD6F2;
+  --accent-ink:  #07111A;
+  --warm:        #D8C7A3;
+  --radius:      4px;
+}
+
+/* --- Page canvas and snowfall ------------------------------------------------- */
+
+html, body {
+  background: var(--bg) !important;
+  color: var(--ink);
+}
+.stApp { background: transparent !important; }
+
+/* Background layer: flakes can never cover text, tables or controls. */
+.ny-snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.ny-snow-back { z-index: -1; }
+.ny-snow-front { z-index: 2; }
+.ny-snow span {
+  position: absolute;
+  top: -12vh;
+  left: var(--x);
+  color: #D9EAF8;
+  opacity: var(--op);
+  animation: ny-fall var(--dur) linear var(--delay) infinite;
+  will-change: transform;
+}
+.ny-snow svg {
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  animation: ny-sway calc(var(--dur) * 0.34) ease-in-out var(--delay) infinite alternate;
+}
+.ny-snow span:nth-child(5n) { color: var(--accent); }
+.ny-snow span:nth-child(11n) { color: #E7DCC4; }
+.ny-snow-front span { color: #E4F1FB; }
+.ny-snow-front span:nth-child(4n) { color: var(--accent); }
+
+@keyframes ny-fall {
+  from { transform: translate3d(0, -14vh, 0) rotate(0deg); }
+  to   { transform: translate3d(var(--drift, 20px), 114vh, 0) rotate(var(--rot, 180deg)); }
+}
+@keyframes ny-sway {
+  from { transform: translateX(calc(var(--sway, 20px) * -1)); }
+  to   { transform: translateX(var(--sway, 20px)); }
+}
+
+/* --- Chrome ------------------------------------------------------------------ */
+
+header[data-testid="stHeader"] {
+  background: rgba(7, 10, 15, 0.92) !important;
+  border-bottom: 1px solid var(--line) !important;
+  backdrop-filter: blur(8px);
+}
+::-webkit-scrollbar-thumb { background: #263140; }
+::selection { background: var(--accent); color: var(--accent-ink); }
+
+[data-testid="stSidebar"] {
+  background: #090D14 !important;
+  border-right: 1px solid var(--line) !important;
+}
+@media (min-width: 769px) {
+  [data-testid="stSidebar"] {
+    width: 268px !important;
+    min-width: 268px !important;
+    max-width: 268px !important;
+  }
+}
+[data-testid="stSidebar"] .side-section .k-label { color: var(--muted); }
+.side-dataset { color: var(--ink); }
+.side-dot { background: var(--accent); }
+.side-metric .v { color: var(--ink); }
+
+.winter-mark {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 0;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #B7CADD;
+}
+.winter-mark-flake {
+  display: inline-flex;
+  color: var(--accent);
+  filter: drop-shadow(0 0 5px rgba(175, 214, 242, 0.45));
+}
+
+/* --- Type accents -------------------------------------------------------------- */
+
+.logo-row .logo-lite { color: var(--accent); }
+.logo-row svg path[fill="#FFFFFF"] { fill: var(--accent); }
+.hero-eyebrow { color: var(--muted) !important; }
+.hero .tagline-mono { color: var(--muted) !important; }
+.hero .lede { color: var(--muted); }
+
+/* --- Surfaces ------------------------------------------------------------------ */
+
+.hero,
+.st-key-hero {
+  border: 1px solid var(--line) !important;
+  background: var(--panel) !important;
+  box-shadow: none !important;
+}
+.ledger {
+  border-color: var(--line);
+  background: var(--bg);
+}
+.ledger-head { border-bottom-color: var(--line); }
+.ledger-row { border-bottom-color: var(--line); }
+.ledger-w { color: var(--ink); }
+.ledger-foot { color: var(--muted); }
+.hero-upload-rule { border-top-color: var(--line); }
+.upload-foot { color: var(--muted); }
+
+.panel,
+.chain-card,
+.metric-grid .cell {
+  border-color: var(--line);
+  background: var(--panel);
+}
+.metric-grid {
+  background: var(--line);
+  border-color: var(--line);
+}
+
+/* Stat strip stays one connected band rather than a row of floating cards. */
+.stat-band {
+  background: var(--line);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.stat-band .stat-cell { background: var(--panel); }
+.stat-band .stat-label { color: var(--muted); }
+.stat-band .stat-value { color: var(--ink); text-shadow: none; }
+.stat-band .stat-note { color: var(--muted); }
+.stat-band .stat-density { background: var(--line); }
+.stat-band .stat-density span { background: var(--accent); }
+
+.badge-high {
+  color: #1A1408;
+  border-color: var(--warm);
+  background: var(--warm);
+  box-shadow: none;
+}
+.badge-mid { color: var(--ink); border-color: var(--line-strong); }
+.badge-low { color: var(--muted); border-color: var(--line); }
+
+/* --- Tabs ---------------------------------------------------------------------- */
+
+section[data-testid="stTabs"] [data-baseweb="tab-list"],
+section[data-testid="stTabs"] [role="tablist"] {
+  border-bottom: 1px solid var(--line) !important;
+}
+section[data-testid="stTabs"] [data-baseweb="tab"] { color: var(--muted); }
+section[data-testid="stTabs"] [data-baseweb="tab"]:hover p { color: var(--ink); }
+section[data-testid="stTabs"] [aria-selected="true"] p { color: var(--ink) !important; }
+section[data-testid="stTabs"] [aria-selected="true"] {
+  border-bottom: 2px solid var(--accent) !important;
+  box-shadow: 0 8px 16px -12px rgba(175, 214, 242, 0.75);
+}
+
+/* --- Charts, graph and analytics ---------------------------------------------- */
+
+[data-testid="stPlotlyChart"] {
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+[data-testid="stPlotlyChart"] .main-svg .bg { fill: transparent !important; }
+.graph-wrap, iframe[title="st.iframe"], iframe[title="streamlit_components.streamlit_html"] {
+  border-color: var(--line) !important;
+  background: var(--bg);
+}
+.graph-legend { color: var(--muted); }
+.graph-legend .lg-note { color: var(--faint); }
+.chart-title { color: var(--ink); }
+.chart-hint { color: var(--muted); }
+.chart-caption { color: var(--muted); }
+.note-box {
+  border-left: 2px solid var(--line-strong);
+  background: transparent;
+  padding: 6px 0 6px 14px;
+  color: var(--muted);
+}
+.detail-rows, .reason-list li { border-color: var(--line); }
+.detail-rows .row .k { color: var(--muted); }
+.reason-list .r-label { color: var(--ink); }
+.reason-list .r-weight { color: var(--ink); border-color: var(--line-strong); }
+.empty-state { border-color: var(--line); background: var(--panel); }
+
+.timeline .tstep {
+  border-bottom-color: var(--line);
+  background: transparent;
+}
+.timeline .t-num { border-color: var(--line-strong); color: var(--muted); }
+.timeline .t-route { color: var(--ink); }
+.timeline .t-meta { color: var(--muted); }
+.timeline .t-amt { color: var(--ink); }
+.timeline .t-chip {
+  color: var(--muted);
+  border-color: var(--line);
+  background: transparent;
+}
+.flow-wrap { background: transparent; }
+.flow-node {
+  border-color: var(--line-strong);
+  background: var(--panel);
+  box-shadow: none;
+}
+.flow-node.flow-high { border-color: var(--warm); box-shadow: none; }
+.flow-node.flow-mid { border-color: var(--line-strong); }
+.flow-role { color: var(--muted); }
+.flow-acc { color: var(--ink); }
+.flow-arrow-head { border-left-color: var(--line-strong); }
+.flow-arrow-line { background: var(--line-strong); }
+.edge-panel {
+  border-color: var(--line-strong);
+  background: var(--panel);
+  box-shadow: none;
+}
+.edge-title { color: var(--ink); }
+
+/* --- Controls ------------------------------------------------------------------ */
+
+.stTextInput input, .stSelectbox > div > div, .stMultiSelect > div > div,
+.stNumberInput input, .stDateInput input, .stTextArea textarea {
+  background: var(--panel-2) !important;
+  border-color: var(--line) !important;
+  color: var(--ink) !important;
+}
+.stTextInput input:focus, .stSelectbox > div > div:focus,
+.stTextArea textarea:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px var(--accent) !important;
+}
+.stMultiSelect [data-tag] {
+  background: transparent !important;
+  border-color: var(--line-strong) !important;
+  color: var(--ink) !important;
+}
+.stDataFrame {
+  border-color: var(--line) !important;
+  box-shadow: none;
+}
+
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
+  border-color: var(--line-strong) !important;
+  background: var(--panel-2) !important;
+  color: var(--ink) !important;
+  box-shadow: none;
+}
+.stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {
+  border-color: var(--accent) !important;
+  background: #16202D !important;
+  box-shadow: none;
+}
+.stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primaryFormSubmit"] {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  box-shadow: none;
+}
+.stButton > button[kind="primary"]:hover,
+.stFormSubmitButton > button[kind="primaryFormSubmit"]:hover {
+  background: #C4E4FA !important;
+}
+.stFormSubmitButton > button[kind="primaryFormSubmit"] p,
+.stFormSubmitButton > button[kind="primaryFormSubmit"] span,
+.stButton > button[kind="primary"] p { color: var(--accent-ink) !important; }
+
+div[data-testid="stExpander"] details {
+  border-color: var(--line) !important;
+  background: var(--panel) !important;
+  box-shadow: none;
+}
+div[data-testid="stExpander"] details summary:hover { color: var(--ink); }
+
+.stAlert, div[data-testid="stAlert"] {
+  background: var(--panel) !important;
+  border-color: var(--line) !important;
+}
+div[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) { border-left-color: var(--accent) !important; }
+div[data-testid="stAlert"]:has([data-testid="stAlertContentError"]) { border-left-color: var(--warm) !important; }
+
+/* --- AI Assistant: inline transcript, not a separate chatbot widget ----------- */
+
+.ai-context-meta { border-left-color: var(--line-strong); color: var(--muted); }
+div[data-testid="stChatMessage"] {
+  border-color: var(--line) !important;
+  background: var(--panel) !important;
+  box-shadow: none;
+}
+div[data-testid="stChatMessage"][aria-label*="assistant"] {
+  border-left: 2px solid var(--line-strong) !important;
+}
+div[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p { color: var(--ink); }
+div[data-testid="stChatMessage"] strong { color: var(--ink); }
+
+[class*="st-key-ai_suggest_"] button {
+  justify-content: flex-start;
+  padding: 4px 0 !important;
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-weight: 400 !important;
+  text-align: left;
+}
+[class*="st-key-ai_suggest_"] button:hover {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--ink) !important;
+}
+[class*="st-key-ai_suggest_"] button > div { justify-content: flex-start !important; }
+[class*="st-key-ai_suggest_"] button p { width: 100%; text-align: left; }
+
+[data-testid="stToggle"] label p { color: var(--muted); }
+.disclaimer { border-top-color: var(--line); color: var(--muted); }
+.disclaimer .d-mark { color: var(--faint); border-color: var(--line); }
+
+/* --- Responsive / reduced motion ---------------------------------------------- */
+
+@media (max-width: 768px) {
+  .ny-snow-back span:nth-child(n + 27) { display: none; }
+  .ny-snow-front span:nth-child(n + 7) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-snow { display: none !important; }
+  .ny-snow span, .ny-snow svg { animation: none !important; }
+}

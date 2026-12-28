@@ -12,12 +12,12 @@ session_state. Скор считается тем же кодом, что и res
 from __future__ import annotations
 
 import hashlib
+import importlib
 import io
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 import charts as ch
 import components as ui
@@ -39,7 +39,19 @@ from core.scoring import THRESHOLD_SUSPICIOUS, level, score_accounts, score_tran
 
 ROOT = Path(__file__).resolve().parent
 DEMO_PATH = ROOT / "data" / "transactions.csv"
-VERSION = 1.0
+VERSION = ui.VERSION
+
+# Streamlit Cloud can re-run a newly deployed app.py inside an existing Python
+# process, while a previously imported local helper module remains cached in
+# sys.modules. If the cached `components` module predates current UI primitives,
+# reload it from the deployed file so calls such as ui.sidebar_brand exist.
+_REQUIRED_UI_API = (
+    "inject_css",
+    "sidebar_brand",
+    "snow_overlay_html",
+)
+if any(not hasattr(ui, name) for name in _REQUIRED_UI_API):
+    ui = importlib.reload(ui)
 
 SCHEMA_HINT = (
     "Обязательные колонки: **transaction_id, timestamp, sender_account, "
@@ -184,11 +196,10 @@ def sidebar(data: dict | None, source_name: str, upload_error: str | None) -> st
         st.markdown('<div class="side-section"><div class="k-label">Оформление</div></div>',
                     unsafe_allow_html=True)
         st.toggle(
-            "Зимнее оформление",
+            "Зимний режим",
             key="winter_theme",
-            help="Сдержанный новогодний акцент: тонкий баннер и снежинки. "
-                 "Отключите, чтобы оставить интерфейс строго базовым. "
-                 "При системном «уменьшении движения» анимация отключается автоматически.",
+            help="Холодная палитра и деликатный снегопад на фоне. Не влияет на данные "
+                 "и анализ; при системном «уменьшении движения» анимация отключается.",
         )
         return query
 
@@ -1199,7 +1210,6 @@ def render_assistant(data: dict, file_bytes: bytes) -> None:
 def main() -> None:
     st.set_page_config(page_title="TRACE Lite", page_icon=str(ROOT / "assets" / "favicon.svg"),
                        layout="wide")
-    ui.inject_css()
     st.session_state.setdefault("marked", {})
     st.session_state.setdefault("llm_draft", {})
     st.session_state.setdefault("ai_messages", [])
@@ -1208,6 +1218,7 @@ def main() -> None:
     st.session_state.setdefault("selected_chain", None)
 
     seasonal = bool(st.session_state.get("winter_theme", True))
+    ui.inject_css(seasonal=seasonal)
     with st.sidebar:
         st.markdown(ui.sidebar_brand(seasonal=seasonal), unsafe_allow_html=True)
         st.caption("Детерминированный AML-анализ для банковского аналитика.")
@@ -1230,8 +1241,8 @@ def main() -> None:
 
     query = sidebar(data, source_name, load_error)
 
-    if st.session_state.get("winter_theme", True):
-        st.markdown(ui.snow_overlay_html() + ui.winter_banner_html(), unsafe_allow_html=True)
+    if seasonal:
+        st.markdown(ui.snow_overlay_html(), unsafe_allow_html=True)
 
     tabs = st.tabs(["Данные", "Анализ", "Граф связей", "Цепочки"])
     with tabs[0]:

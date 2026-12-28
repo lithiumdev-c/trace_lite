@@ -2,136 +2,159 @@
 
 **Follow the money. Reveal the network. Protect the people.**
 
-TRACE Lite is an explainable Anti-Money Laundering (AML) investigation workspace for bank analysts. It turns a CSV of transactions into deterministic, explainable 0–100 risk scores, an interactive account network, candidate money-mule chains and ready-to-export results.
+TRACE Lite — объяснимая AML-платформа для банковского аналитика: CSV с транзакциями превращается в детерминированные риск-скоры 0–100, интерактивный граф счетов, кандидаты на цепочки посредников (money mules) и готовые экспорты для проверки.
 
-The deterministic scoring engine is the foundation of the product. An optional AI Analyst Assistant can help interpret the results in plain language, but it never changes scores, rules, transactions or decisions.
+Детерминированный скоринг — основа продукта. Опциональный ИИ-ассистент помогает понять и интерпретировать результаты простым языком, но не изменяет скоры, правила, транзакции и не принимает решений за аналитика.
 
-> A risk score is a prioritisation signal, not proof of wrongdoing. TRACE Lite does not block accounts or accuse individuals; the analyst makes the final decision.
+> Риск-скор — механизм приоритизации проверки, а не доказательство нарушения. TRACE Lite не блокирует счета и не обвиняет клиентов; окончательное решение принимает аналитик.
 
 ---
 
-## Product purpose
+## Назначение и решаемая проблема
 
-TRACE Lite is designed for the first pass of an AML investigation: understanding which transactions deserve attention, why they were flagged, how accounts are connected and where money may be moving through intermediaries. Every score can be traced back to a small set of transparent rules with human-readable explanations.
+Первичный AML-анализ требует быстро понять, какие операции заслуживают внимания, почему они попали в приоритет, как связаны счета и где деньги могут проходить через промежуточных получателей. TRACE Lite собирает этот контекст в одном рабочем пространстве и делает каждый балл прозрачным: его можно разложить по пяти понятным правилам и человекочитаемым причинам.
 
-## Main capabilities
+## Основные возможности
 
-- CSV validation with clear reports for malformed rows, duplicates and encoding issues.
-- Deterministic transaction and account risk scoring with human-readable reasons.
-- Investigation workspace with risk distribution, rule breakdown, transaction filters and account profiles.
-- Account network graph with period, amount, risk-level and depth controls.
-- Candidate money-mule chain detection with chronological step-by-step timelines.
-- CSV exports: transaction scores (`results.csv`) and per-account investigation reports.
-- Session-scoped review list ("mark for review") that never blocks an account.
-- Optional, privacy-safe AI Analyst Assistant with a session chat and anonymised analytical context.
-- Restrained winter/New Year visual layer that can be switched off in the sidebar.
+- Валидация CSV с понятным отчётом об ошибках, дублях, кодировках и отброшенных строках.
+- Детерминированный скоринг транзакций и счетов с объяснением каждого сработавшего правила.
+- Рабочее пространство аналитика: сводка риска, распределение скоров, разбивка по правилам, фильтры транзакций и профили счетов.
+- Интерактивный граф связей: глубина 1–2, период, минимальная сумма, фильтр риска соседей, клик по узлу и связи.
+- Обнаружение возможных цепочек перевода денег через посредников с пошаговым таймлайном.
+- Экспорт `results.csv` и CSV-отчёта по выбранному счёту.
+- Список «Отметить для проверки» в рамках сессии — без блокировки счетов.
+- Опциональный ИИ-ассистент с диалогом в рамках сессии, подсказками и обезличенным контекстом.
+- Сдержанный зимний режим: холодная палитра и деликатный снегопад на фоне, отключается в сайдбаре.
 
-## Deterministic AML scoring
+## Алгоритм оценки риска
 
-Scoring is deterministic and independent of any AI provider. Each transaction score is `min(100, sum of triggered rule weights)`, where every rule triggers at most once per transaction.
+Скоринг полностью детерминирован, не зависит от случайности и не использует LLM. Итоговый скор транзакции:
 
-| Rule | Condition | Weight |
+`min(100, сумма баллов сработавших правил)`
+
+Каждое правило срабатывает не более одного раза на транзакцию и сопровождается причиной с числами.
+
+| Правило | Условие срабатывания | Баллы |
 |---|---|---:|
-| Large amount | `amount >= 5 ×` sender's median outgoing transfer (median requires at least 3 outgoing transfers) | 30 |
-| Night or burst | Transfer between 00:00–05:00 **or** at least the 4th sender transfer within 10 minutes | 20 |
-| Transit of funds | Receiver receives funds and forwards at least 90% within 60 minutes | 30 |
-| New account | Account age below 30 days and at least 100,000 KZT sent during its first active day | 25 |
-| Geographic jump | Two account operations in different known cities less than 3 hours apart; the later operation is flagged | 25 |
-| Round-below amplifier | Amount within 97–99.9% of a round threshold of 50,000 / 100,000 / 200,000 KZT | +10 |
+| Крупная сумма | `сумма ≥ 5 ×` медианы исходящих переводов отправителя (медиана считается при наличии минимум 3 исходящих) | 30 |
+| Ночь или серия | Перевод в 00:00–05:00 **или** минимум 4-й перевод отправителя за 10 минут | 20 |
+| Транзит средств | Получатель получил средства и в течение 60 минут отправил дальше не менее 90% поступившей суммы | 30 |
+| Новый счёт | Возраст счёта меньше 30 дней и за первые сутки активности отправлено не менее 100 000 ₸ | 25 |
+| Смена города | Две операции счёта в разных известных городах с интервалом менее 3 часов; флагуется более поздняя операция | 25 |
+| Усилитель «чуть ниже порога» | Сумма в диапазоне 97–99,9% от круглого порога 50 000 / 100 000 / 200 000 ₸ | +10 |
 
-Risk levels: **low** 0–39, **medium** 40–69, **high** 70–100. The attention threshold is **70**.
+Скор счёта:
 
-Account score:
+`min(100, max(скор исходящих) + 10 × (число входящих от разных счетов со скором ≥ 70, начиная со второго) + 20 × (≥ 5 разных отправителей за 24 часа))`
 
-`min(100, max(outgoing transaction score) + 10 × (high-risk incoming senders beyond the first) + 20 × (five or more distinct senders within 24 hours))`
+Особенности реализации:
 
-Implementation notes:
+- скользящие окна считаются через сортировку, `searchsorted` и префиксные суммы без квадратичных переборов;
+- полный ключ сортировки — `(timestamp, transaction_id)`, результат не зависит от порядка строк;
+- интерфейс и CLI используют одну и ту же функцию `core.scoring.score_transactions`, поэтому их скоры совпадают по построению.
 
-- Sliding windows use sorting with `searchsorted` and prefix sums, avoiding quadratic aggregation.
-- Deterministic ordering uses full `(timestamp, transaction_id)` keys; results do not depend on input row order.
-- The UI and the CLI both call the same `core.scoring.score_transactions` function, so their scores cannot diverge.
-- The text loader normalises dates, amounts, encodings and delimiters before scoring.
+### Уровни риска
 
-On the bundled synthetic demo dataset (`data/transactions.csv`, 1,000 transactions, 205 accounts, November 2026): 10 high-risk transactions (1.0%), 28 medium-risk, 962 low-risk, 11 high-risk accounts and 5 candidate chains.
+| Уровень | Диапазон скора | Смысл |
+|---|---|---|
+| Низкий (`LOW`) | 0–39 | Признаки риска не выражены; плановая обработка |
+| Средний (`MED`) | 40–69 | Есть отдельные сигналы; стоит учитывать при приоритизации |
+| Высокий (`HIGH`) | 70–100 | Сработало несколько сильных правил; приоритетная проверка аналитиком |
 
-## Explainable risk assessment
+Порог подозрительности — **70**. На демонстрационном датасете (`data/transactions.csv`, 1000 синтетических транзакций, 205 счетов, ноябрь 2026): 10 транзакций высокого риска (1,0%), 28 средних, 962 низких, 11 счетов высокого риска и 5 найденных цепочек-кандидатов.
 
-Every triggered rule produces a reason with concrete numbers, and the transaction detail view shows the rule label, explanation and score contribution. Account profiles show which outgoing transaction and incoming high-risk transfers determined the account score. The graph and chain views explain relationships and patterns in plain language next to the underlying data.
+## Объяснимость оценки
 
-## Account network visualization
+Для каждой транзакции показываются название правила, его вклад в баллы и причина с конкретными числами. В профиле счёта видны исходящая транзакция, определившая базовый скор, входящие высокорисковые переводы и возможный всплеск активности. Вкладка «Анализ» дополняет это распределением скоров, объёмом по дням, вкладом правил, топом счетов и разрезами по каналам и городам.
 
-The **Account graph** tab builds a focused network around a selected account:
+## Граф транзакций и подозрительные цепочки
 
-- depth 1 or 2 with a readability cap for dense graphs;
-- period, minimum amount and neighbour risk-level filters;
-- click a node to make it the new centre; click an edge to inspect transfers between a pair;
-- suspicious connections and high-risk nodes are visually distinguished in monochrome;
-- a counterparty table provides a compact alternative for dense networks;
-- chains can be highlighted in the graph and opened directly from the chain view.
+### Граф связей
 
-The primary graph is rendered with Plotly; a compact pyvis render is also available in `core/graph.py`.
+Вкладка **«Граф связей»** строит ориентированный граф вокруг выбранного счёта:
 
-## Money-mule chain detection
+- глубина связей 1 или 2 шага с ограничением числа узлов для читаемости;
+- фильтры по периоду, минимальной сумме и уровням риска соседей;
+- клик по узлу делает его новым центром исследования, клик по связи открывает переводы между парой счетов;
+- высокорисковые узлы и подозрительные связи визуально выделены;
+- таблица контрагентов служит компактной альтернативой для плотных сетей;
+- цепочку можно подсветить прямо в графе.
 
-The chain detector looks for sequences of at least 3 transfers where each next transfer occurs within 60 minutes after the previous one and amounts remain within 70–105% of the previous transfer. Up to 20 candidates are ranked by entry volume, with greedy continuation selection.
+Основной граф строится через Plotly; компактный pyvis-рендер также доступен в `core/graph.py`.
 
-Each candidate includes the account route, transaction IDs, duration, leakage percentage, maximum score, a plain-language explanation and a chronological step timeline with delays and score contributions. Chains are analytical signals for review, never proof of illegal activity.
+### Обнаружение цепочек
 
-## AI Analyst Assistant
+Детектор ищет последовательности минимум из 3 переводов, где каждый следующий перевод отправлен в течение 60 минут после предыдущего, а сумма составляет 70–105% предыдущей. Кандидаты ранжируются по объёму входящего перевода, для каждого формируется:
 
-The assistant is an optional explanatory layer below the main tabs. It helps analysts:
+- маршрут счетов и список транзакций;
+- длительность и доля суммы, дошедшая до конечного получателя;
+- максимальный скор;
+- объяснение простым языком;
+- хронологическая лента шагов с задержками и вкладом правил.
 
-- explain why a transaction received its risk score;
-- summarise suspicious transaction patterns;
-- explain relationships between accounts;
-- interpret candidate money-flow chains;
-- summarise an account's activity;
-- answer questions about the currently selected transaction, account or chain;
-- prepare preliminary investigation drafts;
-- explain analytical terms in plain language.
+Цепочка — аналитический сигнал для проверки, а не доказательство противоправной деятельности.
 
-The panel supports a session-scoped chat history, suggested questions, clear input/send action, loading state only during an active request, clear error messages and a clear-conversation action. Selection defaults follow the transaction, account and chain currently selected in the workspace, and can be changed in the panel.
+## ИИ-ассистент аналитика
 
-The integration uses an **OpenAI-compatible** Chat Completions API with configurable base URL, API key, model, timeout and optional reasoning effort. It is provider-independent and uses only the Python standard library for HTTP.
+Опциональная панель под основными вкладками помогает:
 
-Every AI answer is visibly labeled:
+- объяснить, почему транзакция получила определённый риск-скор;
+- кратко описать подозрительные паттерны;
+- объяснить связи между счетами;
+- интерпретировать цепочку переводов простыми словами;
+- описать активность выбранного счёта;
+- ответить на вопросы о выбранной транзакции, счёте или цепочке;
+- подготовить предварительный черновик для проверки;
+- объяснить термины простым языком.
 
-**Черновик для аналитика**
+Панель поддерживает историю диалога в рамках сессии, подсказки вопросов, отправку, очистку диалога и переключение контекста (транзакция / счёт / цепочка). По умолчанию подставляются объекты, выбранные в рабочем пространстве.
 
-and includes the disclaimer:
+Ассистент работает через **OpenAI-совместимый API** и не привязан к одному провайдеру. Настраиваются:
+
+- базовый URL API;
+- API-ключ;
+- имя модели;
+- таймаут запроса;
+- опциональный `reasoning_effort` (если поддерживается провайдером).
+
+Каждый ответ помечается **«Черновик для аналитика»** и сопровождается предупреждением:
 
 *Ответ сформирован ИИ на основе предоставленных аналитических данных. Требует проверки аналитиком и не является доказательством противоправной деятельности.*
 
-If no API key is configured, the assistant shows a clear setup message and the rest of TRACE Lite works normally. Provider, authentication, rate-limit, timeout and malformed-response errors are reported without breaking the application.
+Если API не настроен, панель показывает понятную инструкцию, а остальные функции TRACE Lite продолжают работать. Ошибки авторизации, лимитов, недоступности провайдера и таймаута выводятся понятным сообщением и не роняют приложение.
 
-## Privacy and responsible AI principles
+### Приватность и границы ИИ
 
-The AI assistant operates outside the deterministic scoring pipeline. It cannot change risk scores, trigger or suppress rules, modify transaction records, mark accounts guilty, block accounts or make final AML decisions.
+ИИ-ассистент изолирован от скоринга и экспорта. Он не может:
 
-Context is prepared locally before any request:
+- менять риск-скоры и срабатывание правил;
+- изменять записи транзакций;
+- блокировать счета или обвинять клиентов;
+- принимать окончательные AML-решения.
 
-- raw account and transaction identifiers are replaced with deterministic pseudonyms;
-- identifiers typed into a question or chat history are redacted using the same local mapping;
-- cities, channels, exact timestamps and raw reason strings are excluded;
-- money amounts are rounded and only aggregated/capped details are sent;
-- the context is size-limited and never includes an entire CSV file;
-- API keys and secrets are never sent to the AI provider or included in responses.
+Перед отправкой запроса контекст готовится локально:
 
-Conversation state lives only in the Streamlit session and is cleared when a different dataset is loaded. The assistant is not a mandatory service and adds no required paid dependency.
+- реальные идентификаторы счетов и транзакций заменяются псевдонимами;
+- идентификаторы, введённые в вопросе или истории, также редактируются;
+- города, каналы, точные даты и исходные строки причин не передаются;
+- суммы округляются, объём контекста ограничен;
+- исходный CSV и API-ключи никогда не отправляются.
 
-## Technology stack
+## Технологический стек
 
 - Python 3.10+
-- Streamlit (interface)
-- Plotly (charts and interactive graph)
-- pandas, NumPy (data processing and sliding windows)
-- NetworkX (graph, chains, Louvain communities)
-- pyvis (optional compact network render)
-- Standard-library `urllib` for the AI provider request
+- Streamlit — интерфейс
+- Plotly — графики и интерактивный граф
+- pandas, NumPy — обработка данных и оконные расчёты
+- NetworkX — граф, цепочки, сообщества Louvain
+- pyvis — компактный рендер графа
+- стандартная библиотека `urllib` — запросы к ИИ-провайдеру
 
-No FastAPI, Docker, database or separate frontend framework is required.
+Проект не требует FastAPI, Docker, базы данных или отдельного frontend-фреймворка.
 
-## Installation
+## Локальный запуск
+
+### 1. Установка зависимостей
 
 ```bash
 python3 -m venv .venv
@@ -139,19 +162,56 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Configuration
+Для Windows активация окружения:
 
-TRACE Lite works with no AI configuration. To enable the AI Analyst Assistant, provide an OpenAI-compatible endpoint using environment variables, a local `.env` file (git-ignored) or Streamlit secrets in `.streamlit/secrets.toml` (also git-ignored).
+```powershell
+.venv\Scripts\activate
+```
 
-| Variable | Required | Description | Default |
-|---|---|---|---|
-| `TRACE_LLM_API_KEY` | for AI | API key for the OpenAI-compatible provider | — |
-| `TRACE_LLM_BASE_URL` | no | Base URL of the OpenAI-compatible API (without `/chat/completions`) | `https://api.openai.com/v1` |
-| `TRACE_LLM_MODEL` | no | Model name supported by the provider | `gpt-4o-mini` |
-| `TRACE_LLM_TIMEOUT` | no | Request timeout in seconds (1–300) | `30` |
-| `TRACE_LLM_REASONING_EFFORT` | no | Optional provider-specific reasoning effort; leave empty if unsupported | — |
+### 2. Запуск приложения
 
-Example `.env` (placeholders only, never commit real credentials):
+Убедитесь, что активировано виртуальное окружение проекта (или явно используйте `.venv/bin/python` / `.venv/bin/streamlit`), чтобы Streamlit запускался тем же Python, куда установлены зависимости:
+
+```bash
+source .venv/bin/activate
+streamlit run app.py
+```
+
+Эквивалентный запуск без активации окружения:
+
+```bash
+.venv/bin/streamlit run app.py
+```
+
+Приложение откроется на `http://localhost:8501`. Демо-датасет загружается автоматически; собственный CSV можно загрузить на вкладке **«Данные»**.
+
+Если при запуске возникает `ModuleNotFoundError: No module named 'plotly'` (или другого модуля), значит приложение запущено из системного Python без зависимостей проекта. Установите зависимости в активное окружение:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+и перезапустите Streamlit из того же окружения.
+
+### 3. CLI-расчёт и проверка
+
+```bash
+python generate_results.py data/transactions.csv
+```
+
+Без аргумента используется `data/transactions.csv`. CLI пишет `results.csv` с тем же детерминированным скорингом, что и интерфейс.
+
+### 4. Тесты
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Тесты ядра и ИИ-ассистента не требуют внешней сети: провайдер ИИ эмулируется локальным HTTP-сервером.
+
+## Настройка `.env` и AI Assistant
+
+TRACE Lite полностью работает без ИИ. Для включения ассистента создайте локальный файл `.env` на основе `.env.example` (файл `.env` добавлен в `.gitignore` и не должен попадать в репозиторий):
 
 ```dotenv
 TRACE_LLM_API_KEY=your-api-key
@@ -161,7 +221,15 @@ TRACE_LLM_TIMEOUT=30
 TRACE_LLM_REASONING_EFFORT=
 ```
 
-`.env.example` is included as a template. Streamlit secrets can use flat keys or a structured section:
+| Переменная | Обязательна | Назначение | Значение по умолчанию |
+|---|---|---|---|
+| `TRACE_LLM_API_KEY` | для ИИ | API-ключ OpenAI-совместимого провайдера | — |
+| `TRACE_LLM_BASE_URL` | нет | Базовый URL API без `/chat/completions` | `https://api.openai.com/v1` |
+| `TRACE_LLM_MODEL` | нет | Имя модели у провайдера | `gpt-4o-mini` |
+| `TRACE_LLM_TIMEOUT` | нет | Таймаут запроса в секундах (1–300) | `30` |
+| `TRACE_LLM_REASONING_EFFORT` | нет | Опциональный параметр провайдера; оставьте пустым, если не поддерживается | — |
+
+Переменные окружения имеют приоритет над Streamlit Secrets. Поддерживаются также плоские ключи и секция `[llm]` в `.streamlit/secrets.toml`:
 
 ```toml
 [llm]
@@ -171,101 +239,99 @@ model = "your-model-name"
 timeout = 30
 ```
 
-Environment variables take precedence over Streamlit secrets. Never commit `.env` or `.streamlit/secrets.toml`.
+Никогда не коммитьте `.env`, `.streamlit/secrets.toml` и реальные API-ключи.
 
-## Application startup
+## Деплой на Streamlit Cloud
 
-```bash
-streamlit run app.py
+1. Загрузите репозиторий в GitHub и создайте приложение в Streamlit Community Cloud.
+2. Укажите ветку (обычно `main`) и главный файл `app.py`.
+3. Выберите поддерживаемую версию Python (3.10+) и при необходимости укажите зависимости из `requirements.txt`.
+4. Для работы ИИ-ассистента откройте **App settings → Secrets** и добавьте секреты в формате TOML:
+
+```toml
+TRACE_LLM_API_KEY = "your-api-key"
+TRACE_LLM_BASE_URL = "https://provider.example/v1"
+TRACE_LLM_MODEL = "your-model-name"
+TRACE_LLM_TIMEOUT = 30
 ```
 
-Then open `http://localhost:8501`. The demo dataset loads automatically; upload your own CSV on the **Данные (Data)** tab. A different dataset can be scored from the CLI with the same engine:
+или секцию `[llm]` из примера выше. На Streamlit Cloud не используйте локальный `.env` — применяйте Secrets.
 
-```bash
-python generate_results.py data/transactions.csv
-```
+5. После обновления кода в репозитории при необходимости нажмите **Reboot app** в панели управления Streamlit Cloud, чтобы гарантированно перезапустить процесс и обновить все импортированные модули.
 
-## CSV input format
+Приложение запускается и без секретов: детерминированный анализ, граф, цепочки и экспорт доступны сразу, а ИИ-ассистент покажет инструкцию по настройке.
 
-Required columns:
+## Формат входного CSV
+
+Обязательные колонки:
 
 `transaction_id, timestamp, sender_account, receiver_account, amount`
 
-Optional columns:
+Опциональные колонки:
 
 `channel, city, sender_account_age_days`
 
-The loader accepts UTF-8 (with or without BOM), UTF-16 with BOM, delimiters `, ; \t |`, amounts with spaces/commas/currency symbols, and ISO or `DD.MM.YYYY` dates. Missing optional columns are filled with `unknown` / empty values.
+Поддерживаются:
 
-Validation reports:
+- кодировки UTF-8 (с BOM и без), UTF-16 с BOM;
+- разделители `, ; \t |`;
+- суммы с пробелами, запятыми и валютными символами;
+- даты ISO и `ДД.ММ.ГГГГ`.
 
-- empty files or header-only files;
-- missing required columns;
-- non-UTF-8 or binary files;
-- rows with invalid dates, non-numeric/non-positive amounts, empty accounts or self-transfers (excluded with counts and examples);
-- duplicate `transaction_id` values (the first row is kept);
-- invalid account age values (age becomes unknown; the row is kept).
+Некорректные строки (битая дата, нечисловая или неположительная сумма, пустые счета, перевод самому себе) исключаются с подсчётом и примерами в отчёте. Дубли `transaction_id` — остаётся первая строка. Некорректный возраст счёта не удаляет строку: возраст считается неизвестным.
 
-The application never invents or "fixes" financial records.
+## Экспорт
 
-## Export functionality
+- **`results.csv`** — кнопка в сайдбаре или CLI. Контракт: заголовок строго `transaction_id,risk_score`, сортировка по возрастанию `transaction_id`, целые скоры 0–100, без NaN и индекса.
+- **Отчёт по счёту (CSV)** — кнопка в профиле счёта: скор, причины, все операции счёта и участие в цепочках.
 
-- **`results.csv`** from the sidebar or CLI has the exact header `transaction_id,risk_score`, sorted ascending by `transaction_id`, integer scores 0–100, no NaN and no index. Both UI and CLI use the same scoring function.
-- **Account report CSV** from an account profile contains the account score and reasons, all of its transactions and chain participation details.
-
-The repository's `results.csv` matches the bundled demo dataset and is deterministic across repeated runs.
-
-## Limitations and analytical disclaimer
-
-- The bundled dataset is synthetic. Scoring rules, chains and graph insights are heuristic prioritisation signals, not legally conclusive findings.
-- The AI Assistant is optional and requires a configured external provider; response quality depends on the selected provider/model and should always be reviewed by an analyst.
-- Account search in profile fields applies on Enter, following standard Streamlit text-input behaviour.
-- Depth-2 graphs on very dense datasets are capped for readability; the counterparty table is provided for dense cases.
-- Seasonal decorations are subtle by default, can be disabled in the sidebar, and animation is disabled when the operating system requests reduced motion.
-
-## QUATATHON 2026
-
-TRACE Lite is a QUATATHON 2026 project. It uses only synthetic demonstration data, contains no real personal data and is intended as an analytical decision-support prototype. Do not commit secrets or real customer data to the repository.
-
-## Repository structure
+## Структура проекта
 
 ```text
 trace_lite/
-├── app.py                  # Streamlit UI and workspace orchestration
-├── charts.py               # Plotly charts and interactive graph
-├── components.py           # Reusable UI primitives and seasonal accents
-├── generate_results.py     # CLI scoring entry point
+├── app.py                  # Streamlit-интерфейс и рабочие вкладки
+├── charts.py               # Plotly-графики и интерактивный граф
+├── components.py           # UI-примитивы, бренд и сезонные элементы
+├── generate_results.py     # CLI-расчёт results.csv
 ├── requirements.txt
-├── results.csv             # Demo results: transaction_id,risk_score
-├── data/transactions.csv   # Synthetic demo dataset
+├── results.csv             # Демо-результат: transaction_id,risk_score
+├── data/transactions.csv   # Синтетический демо-датасет
 ├── core/
-│   ├── loader.py           # CSV validation and normalisation
-│   ├── features.py         # Account profiles
-│   ├── rules.py            # Five rules, amplifier, weights and thresholds
-│   ├── scoring.py          # Deterministic transaction/account scoring
-│   ├── graph.py            # Graph, subgraphs, chains, communities, pyvis
-│   ├── export.py           # CSV exports
-│   └── assistant.py        # Optional AI Analyst Assistant
+│   ├── loader.py           # Валидация и нормализация CSV
+│   ├── features.py         # Профили счетов
+│   ├── rules.py            # 5 правил, усилитель, веса и пороги
+│   ├── scoring.py          # Детерминированный скоринг транзакций и счетов
+│   ├── graph.py            # Граф, подграфы, цепочки, сообщества, pyvis
+│   ├── export.py           # results.csv и отчёт по счёту
+│   └── assistant.py        # Опциональный ИИ-ассистент
 ├── assets/
-│   ├── style.css           # Single centralised stylesheet
-│   ├── logo.svg            # TRACE wordmark
+│   ├── style.css           # Базовые стили
+│   ├── winter.css          # Зимний слой: палитра и снегопад (отключаемый)
+│   ├── logo.svg
 │   └── favicon.svg
-├── static/fonts/           # Local IBM Plex woff2 fonts
-├── tests/                  # Unit and mock-provider integration tests
-├── .streamlit/config.toml  # Dark theme and upload settings
-├── .env.example            # Environment template without credentials
+├── static/fonts/           # Локальные шрифты IBM Plex woff2
+├── tests/                  # Тесты ядра, UI-контрактов и ИИ-ассистента
+├── .streamlit/config.toml  # Тёмная тема и настройки загрузки
+├── .env.example            # Шаблон переменных окружения без секретов
 ├── README.md
-└── PLAN.md                 # Architecture and design notes
+└── PLAN.md                 # Архитектурные и дизайнерские заметки
 ```
 
-## Tests
+## Зимний режим
 
-```bash
-# Core and assistant tests (no external network; AI provider is mocked locally)
-.venv/bin/python -m unittest discover -s tests -v
+По умолчанию включён зимний слой поверх профессиональной тёмной темы: холодная midnight-палитра, деликатные ледяные акценты, компактная сезонная подпись в сайдбаре и падающий снег. Снегопад состоит из двух CSS-слоёв: 64 SVG-снежинки за контентом и 16 мелких полупрозрачных снежинок на переднем плане для глубины (на мобильных часть снежинок скрывается для производительности). Используются три формы снежинок, разные размеры, скорость, прозрачность, траектория и плавное боковое покачивание. Анимация выполнена на CSS-трансформациях без JavaScript-таймеров, не создаёт дополнительных областей прокрутки и не перехватывает клики (`pointer-events: none`). Праздничных баннеров, ёлок, гирлянд и emoji в интерфейсе нет.
 
-# Deterministic CLI output
-python generate_results.py data/transactions.csv
-```
+Переключатель **«Зимний режим»** находится в сайдбаре. При отключении загружается только базовая нейтральная тёмная тема, снегопад и сезонная подпись не отображаются. При системном `prefers-reduced-motion: reduce` анимация снега и переходы отключаются автоматически.
 
-Real-provider checks can be run locally with valid credentials in `.env`; they are separate from the mock-provider test suite.
+## Ограничения и этическое предупреждение
+
+- Демонстрационный датасет синтетический; реальных персональных данных в репозитории нет.
+- Скоринг, цепочки и графовые эвристики — инструменты приоритизации и поддержки аналитика, а не юридически значимые выводы и не доказательство вины.
+- ИИ-ассистент опционален, требует внешнего провайдера и настроенного ключа; его ответы являются черновиками и требуют обязательной проверки аналитиком.
+- TRACE Lite не блокирует счета, не выносит обвинений и не принимает окончательных AML-решений.
+- Графы глубины 2 на очень плотных данных ограничиваются по числу узлов; для плотных случаев предусмотрена таблица контрагентов.
+- Поиск по ID счёта в поле профиля применяется после нажатия Enter (стандартное поведение Streamlit).
+
+## QUATATHON 2026
+
+TRACE Lite разработан для QUATATHON 2026 как прототип аналитической поддержки AML-расследований. Используются только синтетические демонстрационные данные; не добавляйте в репозиторий реальные персональные данные, секреты и API-ключи.

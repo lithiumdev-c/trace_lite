@@ -91,7 +91,7 @@ The provider interface is OpenAI-compatible Chat Completions, implemented with `
 - Risk levels are encoded by form and density (filled, outlined, muted badges), not colour.
 - No gradients, glows, glassmorphism, emoji, rounded chat bubbles or decorative distraction.
 - Content max width 1280 px; spacing on a 4 px grid; transitions limited to short colour/border changes.
-- The winter/New Year layer adds a thin editorial banner, minimal six-arm snowflake accents and a slow low-opacity snow overlay. It is toggleable in the sidebar and disabled under `prefers-reduced-motion: reduce`.
+- The winter layer adds a two-layer CSS snowfall (64 SVG flakes behind content plus 16 sparse foreground flakes, three shapes, varied size/speed/opacity/drift/sway, compositor-only transforms, `pointer-events: none`, fewer flakes on mobile, disabled under `prefers-reduced-motion: reduce`), a compact sidebar signature and a restrained cool palette. It is toggleable in the sidebar; no holiday banners or festive ornaments are shown.
 - All styles live in `assets/style.css`; Streamlit theme settings live in `.streamlit/config.toml`.
 
 ## 7. Session state and safety boundaries

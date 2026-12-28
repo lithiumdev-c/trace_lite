@@ -19,16 +19,18 @@
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/app/static/fonts/IBMPlexMono-600-cyrillic.woff2") format("woff2"); }
 
 :root {
-  --bg:          #0A0A0A;
-  --panel:       #141414;
-  --panel-2:     #1B1B1B;
-  --line:        #2A2A2A;
-  --line-strong: #4A4A4A;
-  --ink:         #F5F5F5;
-  --muted:       #8F8F8F;
-  --faint:       #5A5A5A;
+  --bg:          #0A0B0D;
+  --panel:       #111318;
+  --panel-2:     #171A20;
+  --line:        #22262E;
+  --line-strong: #363D49;
+  --ink:         #F1F3F5;
+  --muted:       #8E96A3;
+  --faint:       #5C6470;
   --accent:      #FFFFFF;
-  --accent-ink:  #0A0A0A;
+  --accent-ink:  #0A0B0D;
+  --warm:        #E2D3B3;
+  --radius:      4px;
   --sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
   --dur: 160ms;
@@ -36,8 +38,15 @@
 
 /* --- База ---------------------------------------------------------------- */
 
-html, body, .stApp {
+html, body {
   background: var(--bg) !important;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.stApp {
+  background: transparent !important;
   color: var(--ink);
   font-family: var(--sans);
   font-size: 14px;
@@ -62,9 +71,9 @@ h1, h2, h3, h4, h5, h6, p, span, div, label { font-family: var(--sans); }
 .t-hero, h1.t-hero, [data-testid="stMarkdownContainer"] h1.t-hero {
   font-family: var(--sans) !important;
   font-weight: 300 !important;
-  font-size: 48px !important;
-  line-height: 1.1 !important;
-  letter-spacing: -1px !important;
+  font-size: 40px !important;
+  line-height: 1.12 !important;
+  letter-spacing: -0.8px !important;
   color: var(--ink) !important;
 }
 .t-section {
@@ -82,10 +91,9 @@ h1, h2, h3, h4, h5, h6, p, span, div, label { font-family: var(--sans); }
   font-variant-numeric: tabular-nums;
 }
 .k-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
   color: var(--muted);
   margin-bottom: 4px;
 }
@@ -95,7 +103,8 @@ h1, h2, h3, h4, h5, h6, p, span, div, label { font-family: var(--sans); }
 .hero {
   border: 1px solid var(--line);
   background: var(--panel);
-  padding: 40px 48px;
+  border-radius: var(--radius);
+  padding: 32px 36px;
   margin-bottom: 24px;
 }
 .hero .wordmark { margin-bottom: 28px; }
@@ -213,6 +222,8 @@ h1, h2, h3, h4, h5, h6, p, span, div, label { font-family: var(--sans); }
 .badge-mid  { color: var(--ink); border-color: var(--ink); background: transparent; }
 .badge-low  { color: var(--muted); border-color: var(--line-strong); background: transparent; }
 
+.badge { border-radius: 2px; }
+
 /* --- Таблицы ---------------------------------------------------------------- */
 
 .stDataFrame { border: 1px solid var(--line) !important; }
@@ -221,17 +232,17 @@ h1, h2, h3, h4, h5, h6, p, span, div, label { font-family: var(--sans); }
 /* --- Кнопки и ввод ----------------------------------------------------------- */
 
 .stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
-  border-radius: 0 !important;
+  border-radius: var(--radius) !important;
   border: 1px solid var(--line-strong) !important;
-  background: transparent !important;
+  background: var(--panel-2) !important;
   color: var(--ink) !important;
   font-weight: 600 !important;
   font-size: 13px !important;
-  padding: 6px 16px !important;
-  transition: background var(--dur), border-color var(--dur);
+  padding: 6px 14px !important;
+  transition: background var(--dur), border-color var(--dur), color var(--dur);
 }
 .stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {
-  background: var(--panel-2) !important;
+  background: #1D222B !important;
   border-color: var(--ink) !important;
 }
 .stButton > button:focus-visible, .stDownloadButton > button:focus-visible,
@@ -247,13 +258,13 @@ h1, h2, h3, h4, h5, h6, p, span, div, label { font-family: var(--sans); }
   border-color: var(--accent) !important;
 }
 .stButton > button[kind="primary"]:hover,
-.stFormSubmitButton > button[kind="primaryFormSubmit"]:hover { background: #E0E0E0 !important; }
+.stFormSubmitButton > button[kind="primaryFormSubmit"]:hover { background: #D9DEE5 !important; }
 .stFormSubmitButton > button p,
 .stFormSubmitButton > button span { color: var(--accent-ink) !important; }
 .stTextArea textarea {
-  border-radius: 0 !important;
+  border-radius: var(--radius) !important;
   border-color: var(--line) !important;
-  background: var(--panel) !important;
+  background: var(--panel-2) !important;
   color: var(--ink) !important;
   font-family: var(--sans) !important;
   font-size: 13px !important;
@@ -268,9 +279,9 @@ div[role="radiogroup"] label[data-checked="true"] p { color: var(--ink); }
 /* Select / input */
 .stTextInput input, .stSelectbox > div > div, .stMultiSelect > div > div,
 .stNumberInput input, .stDateInput input {
-  border-radius: 0 !important;
+  border-radius: var(--radius) !important;
   border-color: var(--line) !important;
-  background: var(--panel) !important;
+  background: var(--panel-2) !important;
   color: var(--ink) !important;
 }
 .stTextInput input:focus, .stSelectbox > div > div:focus {
@@ -286,13 +297,13 @@ div[role="radiogroup"] label[data-checked="true"] p { color: var(--ink); }
 /* Мультиселект: теги-«чипы» — тёмные с тонкой рамкой, а не белые */
 .stMultiSelect [data-baseweb="select"] > div,
 .stMultiSelect [data-testid="stMultiSelectTagsContainer"] {
-  background: var(--panel) !important;
-  border-radius: 0 !important;
+  background: var(--panel-2) !important;
+  border-radius: var(--radius) !important;
 }
 .stMultiSelect [data-tag] {
   background: var(--bg) !important;
   border: 1px solid var(--line-strong) !important;
-  border-radius: 0 !important;
+  border-radius: 2px !important;
   color: var(--ink) !important;
   font-family: var(--mono) !important;
   font-size: 11px !important;
@@ -316,7 +327,7 @@ div[role="radiogroup"] label[data-checked="true"] p { color: var(--ink); }
 .stExpander {
   border: 1px solid var(--line) !important;
   background: var(--panel) !important;
-  border-radius: 0 !important;
+  border-radius: var(--radius) !important;
 }
 .stExpander > details { border: none !important; }
 .stExpander summary { font-size: 13px; }
@@ -324,36 +335,28 @@ div[role="radiogroup"] label[data-checked="true"] p { color: var(--ink); }
 
 /* --- Вкладки ------------------------------------------------------------------ */
 
-section[data-testid="stTabs"] [data-baseweb="tab-list"] {
+section[data-testid="stTabs"] [data-baseweb="tab-list"],
+section[data-testid="stTabs"] [role="tablist"] {
   gap: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line) !important;
 }
 section[data-testid="stTabs"] [data-baseweb="tab"] {
   font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--muted);
-  padding: 10px 20px;
+  padding: 10px 18px 9px;
   border-radius: 0;
-  transition: color var(--dur);
+  border-bottom: 2px solid transparent;
+  transition: color var(--dur), border-color var(--dur);
 }
 section[data-testid="stTabs"] [data-baseweb="tab"]:hover p { color: var(--ink); }
-section[data-testid="stTabs"] [aria-selected="true"] p {
-  color: var(--accent) !important;
-  border-bottom: 2px solid var(--accent);
-}
+section[data-testid="stTabs"] [aria-selected="true"] p { color: var(--ink) !important; }
 section[data-testid="stTabs"] [data-baseweb="tab-highlight"],
 section[data-testid="stTabs"] [data-baseweb="tab-border"] { display: none; }
-section[data-testid="stTabs"] [role="tablist"] { border-bottom: 1px solid var(--line); }
 section[data-testid="stTabs"] [aria-selected="true"] {
   border-bottom: 2px solid var(--accent) !important;
-  padding-bottom: 8px;
-}
-section[data-testid="stTabs"] [data-baseweb="tab"] {
-  border-bottom: 2px solid transparent;
-  padding-bottom: 8px;
 }
 
 /* --- Сайдбар -------------------------------------------------------------------- */
@@ -608,23 +611,16 @@ section[data-testid="stTabs"] [data-baseweb="tab"] {
   border-bottom: 1px solid var(--line);
 }
 .section-title-wrap { display: flex; gap: 12px; align-items: baseline; min-width: 0; }
-.section-index {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--faint);
-  letter-spacing: 0.1em;
-  flex: 0 0 auto;
-}
 .section-title, h3.section-title, [data-testid="stMarkdownContainer"] h3.section-title {
   margin: 0 !important;
   padding: 0 !important;
   font-family: var(--sans) !important;
-  font-size: 16px !important;
+  font-size: 15.5px !important;
   font-weight: 600 !important;
   color: var(--ink) !important;
   line-height: 1.3 !important;
 }
-.section-desc { margin: 2px 0 0; font-size: 12px; color: var(--muted); max-width: 720px; line-height: 1.5; }
+.section-desc { margin: 3px 0 0; font-size: 12px; color: var(--muted); max-width: 720px; line-height: 1.5; }
 .section-right {
   font-family: var(--mono);
   font-size: 11.5px;
@@ -641,7 +637,9 @@ section[data-testid="stTabs"] [data-baseweb="tab"] {
   gap: 1px;
   background: var(--line);
   border: 1px solid var(--line);
+  border-radius: var(--radius);
   margin: 0 0 8px;
+  overflow: hidden;
 }
 .stat-band .stat-cell {
   background: var(--panel);
@@ -656,9 +654,8 @@ section[data-testid="stTabs"] [data-baseweb="tab"] {
   justify-content: space-between;
   gap: 8px;
   min-height: 18px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0;
   color: var(--muted);
 }
 .stat-band .stat-value {
@@ -854,7 +851,22 @@ section[data-testid="stTabs"] [data-baseweb="tab"] {
 
 .hero.hero-compact { padding: 24px 28px; }
 .hero.hero-compact .lede { margin-bottom: 0; }
-.hero .hero-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.hero-meta span + span::before {
+  content: "·";
+  margin-right: 14px;
+  color: var(--faint);
+}
 .hero .tag {
   font-family: var(--mono);
   font-size: 11px;
@@ -892,6 +904,11 @@ section[data-testid="stTabs"] [data-baseweb="tab"] {
 [data-testid="stCaptionContainer"] { color: var(--muted) !important; font-size: 11.5px !important; line-height: 1.5 !important; }
 a { color: var(--ink); text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
 a:hover { text-decoration-color: var(--ink); }
+button:focus-visible, a:focus-visible, summary:focus-visible,
+[role="tab"]:focus-visible, [role="switch"]:focus-visible, [role="radio"]:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px !important;
+}
 
 /* --- Streamlit-хлам ------------------------------------------------------------------- */
 
@@ -939,21 +956,7 @@ div[data-testid="stAlertContainer"] {
 div[data-testid="stAlertContainer"] > div { flex: 1 1 auto; }
 div[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) { border-left-color: var(--accent) !important; }
 div[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) { border-left-color: var(--muted) !important; }
-div[data-testid="stAlert"]:has([data-testid="stAlertContentError"]) { border-left-color: var(--accent) !important; }
-div[data-testid="stAlertContentSuccess"]::before {
-  content: "OK"; font-family: var(--mono); font-size: 10px; font-weight: 600;
-  letter-spacing: 0.1em; color: var(--accent-ink); background: var(--accent);
-  padding: 2px 6px; margin-right: 10px; vertical-align: 1px;
-}
-div[data-testid="stAlertContentWarning"]::before {
-  content: "!"; font-family: var(--mono); font-size: 11px; font-weight: 600;
-  color: var(--ink); border: 1px solid var(--ink); padding: 0 6px; margin-right: 10px;
-}
-div[data-testid="stAlertContentError"]::before {
-  content: "ERR"; font-family: var(--mono); font-size: 10px; font-weight: 600;
-  letter-spacing: 0.1em; color: var(--accent-ink); background: var(--accent);
-  padding: 2px 6px; margin-right: 10px; vertical-align: 1px;
-}
+div[data-testid="stAlert"]:has([data-testid="stAlertContentError"]) { border-left-color: var(--warm) !important; }
 div[data-testid="stAlertContentInfo"] { border-left-color: var(--line-strong) !important; }
 
 /* Технические исключения (не должны появляться в норме) — тоже монохром */
@@ -1005,59 +1008,39 @@ iframe[title="st.iframe"], iframe[title="streamlit_components.streamlit_html"] {
 .st-key-hero {
   border: 1px solid var(--line) !important;
   background: var(--panel) !important;
-  border-radius: 0 !important;
-  padding: 36px 40px 28px !important;
+  border-radius: var(--radius) !important;
+  padding: 28px 32px 24px !important;
   margin-bottom: 20px;
-  gap: 18px !important;
+  gap: 16px !important;
 }
-.st-key-hero .hero-copy .wordmark { margin-bottom: 20px; }
+.st-key-hero .hero-copy .wordmark { margin-bottom: 18px; }
 .st-key-hero .lede {
-  font-size: 15px;
+  font-size: 14.5px;
   color: var(--muted);
   max-width: 640px;
   line-height: 1.6;
   margin: 0;
 }
-.st-key-hero .t-hero { margin: 0 0 16px 0 !important; }
-.st-key-hero .hero-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
-.st-key-hero .hero-tags span {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--muted);
-  border: 1px solid var(--line-strong);
-  padding: 2px 8px;
-  white-space: nowrap;
-}
+.st-key-hero .t-hero { margin: 0 0 14px 0 !important; }
 @media (max-width: 768px) {
   .st-key-hero { padding: 22px 16px 20px !important; }
-  .st-key-hero .hero-tags { gap: 4px; }
-  .st-key-hero .hero-tags span { font-size: 10px; padding: 2px 6px; }
 }
 
 /* --- Hero: компоновка с журналом правил и загрузчиком --------------------------- */
 
 .hero .hero-copy { min-width: 0; }
-.hero .hero-copy .wordmark { margin-bottom: 20px; }
+.hero .hero-copy .wordmark { margin-bottom: 18px; }
 .hero-eyebrow {
   font-family: var(--mono);
   font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  font-weight: 500;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
-  margin-bottom: 18px;
+  margin-bottom: 16px;
   line-height: 1.5;
 }
 .hero .hero-copy .lede { margin-bottom: 0; }
-.hero .hero-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
-.hero .hero-tags span {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--muted);
-  border: 1px solid var(--line-strong);
-  padding: 2px 8px;
-  white-space: nowrap;
-}
 .ledger {
   border: 1px solid var(--line);
   background: var(--bg);
@@ -1137,78 +1120,6 @@ iframe[title="st.iframe"], iframe[title="streamlit_components.streamlit_html"] {
 /* Контейнер hero: Streamlit оборачивает его в bordered container */
 .stVerticalBlock:has(.hero) { gap: 0; }
 
-/* --- Зимняя редакция (New Year) — сдержанный монохром ------------------------------ */
-
-.side-brand { display: flex; align-items: center; gap: 8px; }
-.brand-season, .wordmark-season {
-  display: inline-flex;
-  align-items: center;
-  color: var(--muted);
-}
-.brand-season { opacity: 0.7; }
-.wordmark-season {
-  margin-left: 10px;
-  padding-left: 10px;
-  border-left: 1px solid var(--line);
-  opacity: 0.65;
-  vertical-align: middle;
-}
-.ny-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  padding: 9px 14px;
-  margin-bottom: 18px;
-  min-width: 0;
-}
-.ny-banner-flake { display: inline-flex; color: var(--ink); opacity: 0.75; flex: 0 0 auto; }
-.ny-banner-kicker {
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink);
-  white-space: nowrap;
-}
-.ny-banner-title {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.ny-banner-rule { flex: 1 1 auto; height: 1px; background: var(--line); min-width: 16px; }
-.ny-banner-motto {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ny-snow {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.ny-snow span {
-  position: absolute;
-  top: -12vh;
-  left: var(--x);
-  color: var(--ink);
-  opacity: var(--op);
-  animation: ny-fall var(--dur) linear var(--delay) infinite;
-  will-change: transform;
-}
-@keyframes ny-fall {
-  from { transform: translate3d(0, -12vh, 0) rotate(0deg); }
-  to   { transform: translate3d(18px, 112vh, 0) rotate(120deg); }
-}
-
 /* --- ИИ-ассистент: интегрированная панель чата ----------------------------------- */
 
 .ai-context-meta {
@@ -1236,13 +1147,9 @@ div[data-testid="stExpander"] details {
   background: var(--panel);
 }
 
-/* --- Мобильная версия -------------------------------------------------------------------- */
+.side-brand { display: flex; align-items: center; gap: 8px; }
 
-@media (max-width: 768px) {
-  .ny-banner { flex-wrap: wrap; gap: 6px 10px; padding: 8px 10px; margin-bottom: 14px; }
-  .ny-banner-rule { display: none; }
-  .ny-banner-motto { flex-basis: 100%; white-space: normal; font-size: 9.5px; }
-}
+/* --- Мобильная версия -------------------------------------------------------------------- */
 
 @media (max-width: 768px) {
   section.main > div.block-container { padding: 16px 12px 32px 12px; }
@@ -1281,8 +1188,8 @@ div[data-testid="stExpander"] details {
   .flow-node { min-width: 116px; padding: 8px 10px; }
   .flow-node.flow-high { padding: 7px 9px; }
   .hero .hero-upload-hint { flex-direction: column; gap: 6px; }
-  .hero .hero-tags { gap: 4px; }
-  .hero .hero-tags span { font-size: 10px; padding: 2px 6px; }
+  .hero-meta { gap: 4px 12px; font-size: 10px; }
+  .hero-meta span + span::before { content: none; margin: 0; }
   .ledger { padding: 12px 14px; }
   .hero-upload-rule { flex-direction: column; gap: 4px; }
   .chart-title { white-space: normal; }
@@ -1292,6 +1199,4 @@ div[data-testid="stExpander"] details {
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
-  .ny-snow { display: none !important; }
-  .ny-snow span { animation: none !important; }
 }

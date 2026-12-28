@@ -20,8 +20,9 @@ from core.scoring import THRESHOLD_SUSPICIOUS
 
 ROOT = Path(__file__).resolve().parent
 CSS_PATH = ROOT / "assets" / "style.css"
+WINTER_CSS_PATH = ROOT / "assets" / "winter.css"
 
-VERSION = "2.2"
+VERSION = "2.4"
 THRESHOLD = THRESHOLD_SUSPICIOUS
 
 LEVEL_EN = {"высокий": "HIGH", "средний": "MED", "низкий": "LOW"}
@@ -46,8 +47,12 @@ def esc(value) -> str:
 # ---------------------------------------------------------------------------
 
 
-def inject_css() -> None:
-    st.markdown(f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+def inject_css(seasonal: bool = True) -> None:
+    """Inject the central stylesheet and, when enabled, the subtle winter layer."""
+    css = CSS_PATH.read_text(encoding="utf-8")
+    if seasonal and WINTER_CSS_PATH.is_file():
+        css += "\n" + WINTER_CSS_PATH.read_text(encoding="utf-8")
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
 def html_out(markup: str) -> None:
@@ -82,56 +87,107 @@ def logo_svg(height: int = 22, with_wordmark: bool = True) -> str:
     )
 
 
-def snowflake_svg(size: int = 14) -> str:
-    """Minimal monochrome six-arm snowflake used as a restrained seasonal accent."""
+def snowflake_svg(size: int = 14, variant: int = 0) -> str:
+    """Minimal snowflake used by the background snowfall.
+
+    ``variant`` selects one of three quiet shapes so the falling layer does not
+    look like repeated identical glyphs.
+    """
     s = int(size)
+    v = int(variant) % 3
+    if v == 0:
+        shape = (
+            '<g stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none">'
+            '<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/>'
+            '<path d="M9.4 4.4L12 7l2.6-2.6M9.4 19.6L12 17l2.6 2.6"/>'
+            "</g>"
+        )
+    elif v == 1:
+        shape = (
+            '<g stroke="currentColor" stroke-width="1.35" stroke-linecap="round" fill="none">'
+            '<path d="M12 3v18M5 7.5l14 9M19 7.5l-14 9"/>'
+            '<circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
+            "</g>"
+        )
+    else:
+        shape = (
+            '<g stroke="currentColor" stroke-width="1.15" stroke-linecap="round" fill="none">'
+            '<path d="M12 4v16M6 8l12 8M18 8L6 16"/>'
+            '<path d="M12 4l-1.8 1.8M12 4l1.8 1.8M12 20l-1.8-1.8M12 20l1.8-1.8"/>'
+            "</g>"
+        )
     return (
         f'<svg class="ny-flake-svg" width="{s}" height="{s}" viewBox="0 0 24 24" '
         'fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">'
-        '<g stroke="currentColor" stroke-width="1.2" stroke-linecap="square">'
-        '<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/>'
-        '<path d="M9.4 4.4L12 7l2.6-2.6M9.4 19.6L12 17l2.6 2.6"/>'
-        "</g></svg>"
+        f"{shape}</svg>"
     )
 
 
-def winter_banner_html() -> str:
-    """Slim New Year editorial banner: typography and hairline border only."""
-    return (
-        '<div class="ny-banner" role="note" aria-label="Новогодняя редакция TRACE Lite">'
-        f'<span class="ny-banner-flake">{snowflake_svg(15)}</span>'
-        '<span class="ny-banner-kicker">TRACE Lite · Winter 2026</span>'
-        '<span class="ny-banner-title">Новогодняя редакция</span>'
-        '<span class="ny-banner-rule" aria-hidden="true"></span>'
-        '<span class="ny-banner-motto">Follow the money. Reveal the network. Protect the people.</span>'
-        "</div>"
-    )
+def _snow_flakes_markup(count: int, *, front: bool) -> str:
+    sizes_back = (8, 10, 12, 15, 18)
+    sizes_front = (6, 8, 9, 11)
+    durations_back = (46, 40, 34, 29, 24)
+    durations_front = (42, 36, 32, 28)
+    spans: list[str] = []
+    for i in range(count):
+        if front:
+            depth = i % 4
+            x = (i * 47 + 17) % 100
+            size = sizes_front[depth]
+            opacity = round(0.13 + depth * 0.035 + (i % 2) * 0.015, 3)
+            duration = durations_front[depth] + (i % 3) * 2
+            delay = -round(((i * 11) % 29) * 1.15, 1)
+            drift = ((i % 5) - 2) * 20 + (8 if i % 2 else -8)
+            sway = 10 + (i % 3) * 6
+            rotation = 60 + (i % 4) * 40
+        else:
+            depth = i % 5
+            x = (i * 29 + 7) % 100
+            size = sizes_back[depth] + ((i * 3) % 3) - 1
+            opacity = round(0.24 + depth * 0.07 + (i % 3) * 0.015, 3)
+            duration = durations_back[depth] + (i % 4) * 2
+            delay = -round(((i * 7) % 41) * 1.25, 1)
+            drift = ((i % 7) - 3) * 24 + (12 if i % 2 else -12)
+            sway = 14 + (i % 4) * 8
+            rotation = 90 + (i % 5) * 45
+        spans.append(
+            f'<span style="--x:{x}%;--delay:{delay}s;--dur:{duration}s;'
+            f'--size:{size}px;--op:{opacity};--drift:{drift}px;'
+            f'--sway:{sway}px;--rot:{rotation}deg">'
+            f"{snowflake_svg(size, variant=(i + (1 if front else 0)) % 3)}</span>"
+        )
+    return "".join(spans)
 
 
 def snow_overlay_html() -> str:
-    """A few slow, low-opacity monochrome snowflakes; hidden for reduced motion."""
-    flakes = (
-        (3, -2, 34, 10, 0.13),
-        (11, -18, 42, 14, 0.10),
-        (21, -9, 38, 9, 0.14),
-        (34, -27, 46, 12, 0.09),
-        (47, -14, 40, 8, 0.13),
-        (61, -31, 48, 11, 0.10),
-        (73, -6, 36, 13, 0.11),
-        (86, -22, 44, 9, 0.14),
-        (95, -37, 50, 12, 0.08),
+    """Two-layer background snowfall made of CSS-animated SVG flakes.
+
+    Inspired by hcodes/snowflakes and Claude's winter atmosphere: SVG flakes
+    filled with currentColor, varied shapes/sizes/fall speeds/opacities/drift
+    and a gentle horizontal sway. The main layer sits behind content; a sparse
+    foreground layer of small low-opacity flakes adds depth without intercepting
+    input (``pointer-events: none``). Pure CSS transforms, no JS timers and no
+    layout work during animation; hidden for reduced motion.
+    """
+    back = _snow_flakes_markup(64, front=False)
+    front = _snow_flakes_markup(16, front=True)
+    return (
+        f'<div class="ny-snow ny-snow-back" aria-hidden="true">{back}</div>'
+        f'<div class="ny-snow ny-snow-front" aria-hidden="true">{front}</div>'
     )
-    spans = "".join(
-        f'<span style="--x:{x}%;--delay:{delay}s;--dur:{dur}s;--size:{size}px;--op:{op}">'
-        f"{snowflake_svg(size)}</span>"
-        for x, delay, dur, size, op in flakes
-    )
-    return f'<div class="ny-snow" aria-hidden="true">{spans}</div>'
 
 
 def sidebar_brand(seasonal: bool = True) -> str:
-    flake = f'<span class="brand-season" title="Зимнее оформление">{snowflake_svg(13)}</span>' if seasonal else ""
-    return f'<div class="side-brand">{logo_svg(height=24)}{flake}</div>'
+    """TRACE wordmark plus a compact, optional seasonal signature."""
+    mark = ""
+    if seasonal:
+        mark = (
+            '<div class="winter-mark">'
+            f'<span class="winter-mark-flake">{snowflake_svg(12, variant=0)}</span>'
+            "<span>Merry Christmas · 2026</span>"
+            "</div>"
+        )
+    return f'<div class="side-brand">{logo_svg(height=24)}</div>{mark}'
 
 
 def goto_tab(index: int) -> None:
@@ -262,11 +318,13 @@ def page_head(eyebrow: str, title: str, description: str, meta: str = "") -> Non
 
 
 def section_head(index: str, title: str, description: str = "", right: str = "") -> None:
+    """Section heading. ``index`` is accepted for compatibility and not printed:
+    hierarchy comes from spacing and type, not decorative numbering."""
+    _ = index
     desc_html = f'<p class="section-desc">{esc(description)}</p>' if description else ""
     right_html = f'<div class="section-right">{esc(right)}</div>' if right else ""
     st.markdown(
         f'<div class="section-head"><div class="section-title-wrap">'
-        f'<span class="section-index">{esc(index)}</span>'
         f'<div><h3 class="section-title">{esc(title)}</h3>{desc_html}</div></div>'
         f"{right_html}</div>",
         unsafe_allow_html=True,
@@ -424,25 +482,16 @@ def reason_summary(reasons: list[str], limit: int = 2) -> str:
 
 
 def _hero_left_html() -> str:
-    try:
-        seasonal = bool(st.session_state.get("winter_theme", True))
-    except Exception:  # noqa: BLE001 — rendering helper may be called without runtime
-        seasonal = True
-    flake = (
-        f'<span class="wordmark-season" title="Новогодняя редакция">{snowflake_svg(18)}</span>'
-        if seasonal else ""
-    )
-    eyebrow_suffix = " · WINTER 2026" if seasonal else ""
     return (
         '<div class="hero-copy">'
-        f'<div class="wordmark">{logo_svg(height=28)}{flake}</div>'
-        f'<div class="hero-eyebrow">QUATATHON 2026 · AML INVESTIGATION WORKSPACE{eyebrow_suffix}</div>'
+        f'<div class="wordmark">{logo_svg(height=28)}</div>'
+        '<div class="hero-eyebrow">QUATATHON 2026 · AML INVESTIGATION WORKSPACE</div>'
         '<h1 class="t-hero">Follow the money.<br>Reveal the network.<br>Protect the people.</h1>'
         '<p class="lede">TRACE Lite — детерминированный AML-анализ для банковского аналитика. '
         "Каждая транзакция получает объяснимый риск-скор 0–100 по пяти прозрачным правилам: "
         "видно, почему операция попала в приоритет, как связаны счета и куда ушли деньги. "
         "Без чёрных ящиков и автоматических обвинений.</p>"
-        '<div class="hero-tags"><span>5 правил</span><span>0–100 баллов</span>'
+        '<div class="hero-meta"><span>5 правил</span><span>0–100 баллов</span>'
         "<span>порог внимания 70</span><span>без LLM в скоринге</span></div>"
         "</div>"
     )
