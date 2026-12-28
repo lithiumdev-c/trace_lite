@@ -11,6 +11,7 @@ session_state. Скор считается тем же кодом, что и res
 
 from __future__ import annotations
 
+import hashlib
 import io
 from pathlib import Path
 
@@ -178,6 +179,16 @@ def sidebar(data: dict | None, source_name: str, upload_error: str | None) -> st
             f'<div class="side-note" style="margin-top:24px">TRACE lite v{VERSION} · порог '
             f'{THRESHOLD_SUSPICIOUS}<br>уровни: 0–39 низкий · 40–69 средний · 70–100 высокий</div>',
             unsafe_allow_html=True,
+        )
+
+        st.markdown('<div class="side-section"><div class="k-label">Оформление</div></div>',
+                    unsafe_allow_html=True)
+        st.toggle(
+            "Зимнее оформление",
+            key="winter_theme",
+            help="Сдержанный новогодний акцент: тонкий баннер и снежинки. "
+                 "Отключите, чтобы оставить интерфейс строго базовым. "
+                 "При системном «уменьшении движения» анимация отключается автоматически.",
         )
         return query
 
@@ -412,6 +423,7 @@ def tab_analysis(data: dict) -> None:
                    f"Показана: {pick}.")
 
     if pick:
+        st.session_state["selected_tx"] = pick
         ui.section_head("03", "Детали транзакции", "Почему сработали правила и что с этим делать.")
         render_tx_detail(pick, data)
 
@@ -958,6 +970,15 @@ def tab_chains(data: dict) -> None:
                     width="stretch",
                 ):
                     ui.goto_tab(2)
+                st.button(
+                    "Обсудить с ИИ",
+                    key=f"chain_ai_{chain['chain_id']}",
+                    on_click=lambda cid=chain["chain_id"]: st.session_state.update(
+                        selected_chain=cid
+                    ),
+                    help="Подставить эту цепочку в контекст ИИ-ассистента (черновик для аналитика).",
+                    width="stretch",
+                )
                 for a in chain["accounts"]:
                     if score_map.get(a, (0, []))[0] >= THRESHOLD_SUSPICIOUS:
                         ui.mark_button("acc", a, ("acc", a) in st.session_state["marked"],
@@ -966,6 +987,210 @@ def tab_chains(data: dict) -> None:
                        "Проверьте, не используются ли счета для транзита, и только затем "
                        "принимайте решение.")
     ui.disclaimer()
+
+
+# ============================ ИИ-ассистент ====================================
+
+
+def _clear_ai_chat() -> None:
+    st.session_state["ai_messages"] = []
+
+
+def render_assistant(data: dict, file_bytes: bytes) -> None:
+    """Optional, privacy-safe analyst assistant panel (below the main tabs)."""
+    cfg = assistant.public_config()
+    status = f"настроен · {cfg['model']}" if cfg["configured"] else "не настроен"
+    with st.expander(f"ИИ-ассистент · Черновик для аналитика · {status}", expanded=False):
+        st.caption(
+            "Опциональный слой объяснений поверх детерминированного анализа. "
+            "ИИ не меняет риск-скоры, правила, транзакции и результаты экспорта "
+            "и не принимает решений за аналитика."
+        )
+
+        if not cfg["configured"]:
+            st.info(assistant.MISSING_CONFIG_MESSAGE)
+            st.markdown(
+                "**Переменные окружения** (пример без реальных значений):\n"
+                "```\n"
+                "TRACE_LLM_API_KEY=your-api-key\n"
+                "TRACE_LLM_BASE_URL=https://provider.example/v1\n"
+                "TRACE_LLM_MODEL=your-model-name\n"
+                "TRACE_LLM_TIMEOUT=30\n"
+                "```\n"
+                "Поддерживаются также `.env` и секция `[llm]` в "
+                "`.streamlit/secrets.toml`. Детерминированный AML-анализ, граф, "
+                "цепочки и экспорт продолжают работать без ИИ."
+            )
+            return
+
+        st.caption(
+            f"Провайдер: OpenAI-совместимый API · модель `{cfg['model']}` · "
+            f"таймаут {cfg['timeout']:g} с. В запрос передаются только обезличенные "
+            "агрегаты: псевдонимы вместо ID, баллы, классы правил, приблизительные "
+            "суммы и счётчики. Города, каналы, точные даты и исходный CSV не передаются."
+        )
+
+        # Reset conversation when a different dataset is loaded.
+        sig = hashlib.sha256(file_bytes).hexdigest()[:16]
+        prev_sig = st.session_state.get("_ai_dataset_sig")
+        if prev_sig is None:
+            st.session_state["_ai_dataset_sig"] = sig
+        elif prev_sig != sig:
+            st.session_state["_ai_dataset_sig"] = sig
+            st.session_state["ai_messages"] = []
+            for key in ("ai_tx_sel", "ai_acc_sel", "ai_chain_sel", "ai_input",
+                        "_ai_auto_tx", "_ai_auto_acc", "_ai_auto_chain"):
+                st.session_state.pop(key, None)
+
+        df = data["df"]
+        tx_scores = data["tx_scores"]
+        acc_scores = data["acc_scores"]
+        score_map = data["score_map"]
+        chains = data["chains"]
+        tx_score_by_id = dict(zip(tx_scores["transaction_id"].astype(str), tx_scores["score"]))
+
+        tx_order = tx_scores.assign(_tid=tx_scores["transaction_id"].astype(str)).sort_values(
+            ["score", "_tid"], ascending=[False, True], kind="stable"
+        )["_tid"].tolist()
+        tx_options = ["—"] + tx_order
+        acc_options = ["—"] + acc_scores["account_id"].astype(str).tolist()
+        chain_options = ["—"] + [c["chain_id"] for c in chains]
+
+        # Prefill from the currently selected investigation (or dataset overview).
+        preferred_tx = st.session_state.get("selected_tx")
+        if preferred_tx not in tx_options or preferred_tx == "—":
+            preferred_tx = "—"
+        preferred_acc = st.session_state.get("acc_pick")
+        if preferred_acc not in acc_options or preferred_acc == "—":
+            preferred_acc = st.session_state.get("graph_focus")
+        if preferred_acc not in acc_options or preferred_acc == "—":
+            preferred_acc = "—"
+        preferred_chain = st.session_state.get("selected_chain")
+        if preferred_chain not in chain_options or preferred_chain == "—":
+            preferred_chain = "—"
+
+        for key, options, auto_key, auto_val in (
+            ("ai_tx_sel", tx_options, "_ai_auto_tx", preferred_tx),
+            ("ai_acc_sel", acc_options, "_ai_auto_acc", preferred_acc),
+            ("ai_chain_sel", chain_options, "_ai_auto_chain", preferred_chain),
+        ):
+            last_auto = st.session_state.get(auto_key)
+            current = st.session_state.get(key)
+            if current not in options:
+                st.session_state[key] = auto_val
+            elif last_auto is not None and current == last_auto and auto_val != last_auto:
+                st.session_state[key] = auto_val
+            st.session_state[auto_key] = auto_val
+
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            tx_choice = st.selectbox(
+                "Транзакция в контексте", tx_options, key="ai_tx_sel",
+                format_func=lambda t: "— (обзор датасета)" if t == "—"
+                else f"{t} · скор {int(tx_score_by_id.get(t, 0))}",
+            )
+        with c2:
+            acc_choice = st.selectbox(
+                "Счёт в контексте", acc_options, key="ai_acc_sel",
+                format_func=lambda a: "— (не выбран)" if a == "—"
+                else f"{a} · скор {score_map.get(a, (0, []))[0]}",
+            )
+        with c3:
+            chain_choice = st.selectbox(
+                "Цепочка в контексте", chain_options, key="ai_chain_sel",
+                format_func=lambda cid: "— (не выбрана)" if cid == "—" else cid,
+            )
+
+        tx_id = None if tx_choice == "—" else tx_choice
+        account_id = None if acc_choice == "—" else acc_choice
+        chain_id = None if chain_choice == "—" else chain_choice
+        ctx_parts = []
+        if tx_id:
+            ctx_parts.append(f"транзакция {tx_id}")
+        if account_id:
+            ctx_parts.append(f"счёт {account_id}")
+        if chain_id:
+            ctx_parts.append(f"цепочка {chain_id}")
+        ctx_label = ", ".join(ctx_parts) or "обзор датасета"
+        st.markdown(
+            f'<div class="ai-context-meta">Контекст запроса: {ui.esc(ctx_label)}'
+            " · локально подставляются выбранные объекты; в ИИ уходят только псевдонимы</div>",
+            unsafe_allow_html=True,
+        )
+
+        st.markdown('<div class="k-label ai-suggest-label">Подсказки вопросов</div>',
+                    unsafe_allow_html=True)
+        sugg_cols = st.columns(2)
+        for i, question in enumerate(assistant.SUGGESTED_QUESTIONS):
+            with sugg_cols[i % 2]:
+                if st.button(question, key=f"ai_suggest_{i}", width="stretch"):
+                    st.session_state["ai_input"] = question
+                    st.rerun()
+
+        messages = st.session_state.setdefault("ai_messages", [])
+        hist_col, clear_col = st.columns([4, 1])
+        with hist_col:
+            st.markdown('<div class="k-label" style="margin-top:8px">Диалог</div>',
+                        unsafe_allow_html=True)
+        with clear_col:
+            st.button("Очистить диалог", key="ai_clear", on_click=_clear_ai_chat,
+                      disabled=not messages, width="stretch")
+        if messages:
+            for msg in messages:
+                role = "user" if msg.get("role") == "user" else "assistant"
+                with st.chat_message(role):
+                    meta = ("Аналитик · " if role == "user" else "")
+                    if msg.get("context"):
+                        meta += f"Контекст: {msg['context']}"
+                    if meta:
+                        st.caption(meta)
+                    st.markdown(msg.get("content", ""))
+        else:
+            st.caption("История диалога пуста. Выберите контекст, задайте вопрос "
+                       "или нажмите на подсказку выше.")
+
+        error_text = None
+        with st.form("ai_chat_form", clear_on_submit=True):
+            question = st.text_area(
+                "Вопрос к ассистенту", key="ai_input", height=86,
+                placeholder="Например: Почему эта транзакция получила высокий риск-скор?",
+                label_visibility="collapsed",
+            )
+            submit_col, hint_col = st.columns([1, 4])
+            submitted = submit_col.form_submit_button("Отправить", type="primary",
+                                                      width="stretch")
+            hint_col.caption("Ответ ИИ — черновик для аналитика и требует проверки.")
+
+        if submitted:
+            q = (question or "").strip()
+            if not q:
+                error_text = "Введите вопрос для ИИ-ассистента."
+            else:
+                context, redactions = assistant.prepare_context_bundle(
+                    df, tx_scores, acc_scores, chains,
+                    tx_id=tx_id, account_id=account_id, chain_id=chain_id,
+                    chain_details=data.get("chain_details"),
+                )
+                history = [
+                    {"role": m.get("role", "user"), "content": m.get("raw", m.get("content", ""))}
+                    for m in messages
+                ]
+                with st.spinner("ИИ готовит черновик ответа…"):
+                    result = assistant.ask(q, context, history=history, redactions=redactions)
+                if result.ok:
+                    messages.append({
+                        "role": "user", "content": q, "context": ctx_label,
+                        "raw": q,
+                    })
+                    messages.append({
+                        "role": "assistant", "content": result.text,
+                        "context": ctx_label, "raw": result.raw or result.text,
+                    })
+                    st.rerun()
+                else:
+                    error_text = result.error
+        if error_text:
+            st.error(error_text)
 
 
 # ============================ Точка входа =====================================
@@ -977,9 +1202,14 @@ def main() -> None:
     ui.inject_css()
     st.session_state.setdefault("marked", {})
     st.session_state.setdefault("llm_draft", {})
+    st.session_state.setdefault("ai_messages", [])
+    st.session_state.setdefault("winter_theme", True)
+    st.session_state.setdefault("selected_tx", None)
+    st.session_state.setdefault("selected_chain", None)
 
+    seasonal = bool(st.session_state.get("winter_theme", True))
     with st.sidebar:
-        st.markdown(ui.logo_svg(height=24), unsafe_allow_html=True)
+        st.markdown(ui.sidebar_brand(seasonal=seasonal), unsafe_allow_html=True)
         st.caption("Детерминированный AML-анализ для банковского аналитика.")
 
     # Загрузчик живёт на вкладке «Данные» (ключ uploader); его значение
@@ -999,6 +1229,9 @@ def main() -> None:
         load_error = f"Не удалось обработать файл ({type(exc).__name__}: {exc})."
 
     query = sidebar(data, source_name, load_error)
+
+    if st.session_state.get("winter_theme", True):
+        st.markdown(ui.snow_overlay_html() + ui.winter_banner_html(), unsafe_allow_html=True)
 
     tabs = st.tabs(["Данные", "Анализ", "Граф связей", "Цепочки"])
     with tabs[0]:
@@ -1042,51 +1275,8 @@ def main() -> None:
     with tabs[3]:
         tab_chains(data)
 
-    # Бонус: LLM-ассистент (вне скоринга, скрыт без ключа)
-    if assistant.is_enabled():
-        st.divider()
-        st.markdown("**ИИ-ассистент «Объясни счёт»** — черновик для аналитика")
-        st.caption("LLM получает только обезличенные агрегаты счёта (порядки величин, "
-                   "классы сработавших правил, без сумм, городов и контрагентов). "
-                   "Ответ — черновик, не заключение; на риск-скор он не влияет.")
-        acc_scores = data["acc_scores"]
-        acc = st.selectbox("Счёт", acc_scores["account_id"].tolist(), key="llm_acc")
-        if acc in data["score_map"]:
-            score, reasons = data["score_map"][acc]
-            if st.button("Сгенерировать черновик объяснения"):
-                profile = {
-                    "out_count": int((data["df"]["sender_account"] == acc).sum()),
-                    "in_count": int((data["df"]["receiver_account"] == acc).sum()),
-                    "unique_senders": int(data["df"].loc[data["df"]["receiver_account"] == acc,
-                                                          "sender_account"].nunique()),
-                    "unique_receivers": int(data["df"].loc[data["df"]["sender_account"] == acc,
-                                                           "receiver_account"].nunique()),
-                    "night_out_count": 0,
-                    "age_days": None,
-                    "out_sum": float(data["df"].loc[data["df"]["sender_account"] == acc, "amount"].sum()),
-                    "in_sum": float(data["df"].loc[data["df"]["receiver_account"] == acc, "amount"].sum()),
-                    "first_ts": None, "last_ts": None,
-                }
-                n_chains = sum(1 for c in data["chains"] if acc in c["accounts"])
-                from core.rules import RULE_META
-                acc_ids = set(data["df"].loc[
-                    (data["df"]["sender_account"] == acc) | (data["df"]["receiver_account"] == acc),
-                    "transaction_id"])
-                triggered = sorted({
-                    key
-                    for tids, rules in zip(data["tx_scores"]["transaction_id"], data["tx_scores"]["rules"])
-                    if tids in acc_ids
-                    for key in rules
-                })
-                # В LLM уходят только названия классов правил и обезличенные
-                # агрегаты: без сумм операций, городов, контрагентов и текстов причин.
-                rule_labels = [RULE_META[k]["label"] for k in triggered if k in RULE_META]
-                aggregates = assistant.make_aggregates(acc, score, level(score), rule_labels,
-                                                        profile, n_chains)
-                st.session_state["llm_draft"][acc] = assistant.explain_account(aggregates)
-        draft = st.session_state["llm_draft"].get(acc)
-        if draft:
-            st.markdown(draft)
+    # Опциональный ИИ-ассистент (вне скоринга; не меняет данные и результаты)
+    render_assistant(data, file_bytes)
 
 
 if __name__ == "__main__":

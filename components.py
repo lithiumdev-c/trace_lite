@@ -21,7 +21,7 @@ from core.scoring import THRESHOLD_SUSPICIOUS
 ROOT = Path(__file__).resolve().parent
 CSS_PATH = ROOT / "assets" / "style.css"
 
-VERSION = "2.1"
+VERSION = "2.2"
 THRESHOLD = THRESHOLD_SUSPICIOUS
 
 LEVEL_EN = {"высокий": "HIGH", "средний": "MED", "низкий": "LOW"}
@@ -80,6 +80,58 @@ def logo_svg(height: int = 22, with_wordmark: bool = True) -> str:
         '<span class="logo-word">TRACE</span>'
         '<span class="logo-lite">lite</span></span>'
     )
+
+
+def snowflake_svg(size: int = 14) -> str:
+    """Minimal monochrome six-arm snowflake used as a restrained seasonal accent."""
+    s = int(size)
+    return (
+        f'<svg class="ny-flake-svg" width="{s}" height="{s}" viewBox="0 0 24 24" '
+        'fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">'
+        '<g stroke="currentColor" stroke-width="1.2" stroke-linecap="square">'
+        '<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/>'
+        '<path d="M9.4 4.4L12 7l2.6-2.6M9.4 19.6L12 17l2.6 2.6"/>'
+        "</g></svg>"
+    )
+
+
+def winter_banner_html() -> str:
+    """Slim New Year editorial banner: typography and hairline border only."""
+    return (
+        '<div class="ny-banner" role="note" aria-label="Новогодняя редакция TRACE Lite">'
+        f'<span class="ny-banner-flake">{snowflake_svg(15)}</span>'
+        '<span class="ny-banner-kicker">TRACE Lite · Winter 2026</span>'
+        '<span class="ny-banner-title">Новогодняя редакция</span>'
+        '<span class="ny-banner-rule" aria-hidden="true"></span>'
+        '<span class="ny-banner-motto">Follow the money. Reveal the network. Protect the people.</span>'
+        "</div>"
+    )
+
+
+def snow_overlay_html() -> str:
+    """A few slow, low-opacity monochrome snowflakes; hidden for reduced motion."""
+    flakes = (
+        (3, -2, 34, 10, 0.13),
+        (11, -18, 42, 14, 0.10),
+        (21, -9, 38, 9, 0.14),
+        (34, -27, 46, 12, 0.09),
+        (47, -14, 40, 8, 0.13),
+        (61, -31, 48, 11, 0.10),
+        (73, -6, 36, 13, 0.11),
+        (86, -22, 44, 9, 0.14),
+        (95, -37, 50, 12, 0.08),
+    )
+    spans = "".join(
+        f'<span style="--x:{x}%;--delay:{delay}s;--dur:{dur}s;--size:{size}px;--op:{op}">'
+        f"{snowflake_svg(size)}</span>"
+        for x, delay, dur, size, op in flakes
+    )
+    return f'<div class="ny-snow" aria-hidden="true">{spans}</div>'
+
+
+def sidebar_brand(seasonal: bool = True) -> str:
+    flake = f'<span class="brand-season" title="Зимнее оформление">{snowflake_svg(13)}</span>' if seasonal else ""
+    return f'<div class="side-brand">{logo_svg(height=24)}{flake}</div>'
 
 
 def goto_tab(index: int) -> None:
@@ -372,10 +424,19 @@ def reason_summary(reasons: list[str], limit: int = 2) -> str:
 
 
 def _hero_left_html() -> str:
+    try:
+        seasonal = bool(st.session_state.get("winter_theme", True))
+    except Exception:  # noqa: BLE001 — rendering helper may be called without runtime
+        seasonal = True
+    flake = (
+        f'<span class="wordmark-season" title="Новогодняя редакция">{snowflake_svg(18)}</span>'
+        if seasonal else ""
+    )
+    eyebrow_suffix = " · WINTER 2026" if seasonal else ""
     return (
         '<div class="hero-copy">'
-        f'<div class="wordmark">{logo_svg(height=28)}</div>'
-        '<div class="hero-eyebrow">QUATATHON 2026 · AML INVESTIGATION WORKSPACE</div>'
+        f'<div class="wordmark">{logo_svg(height=28)}{flake}</div>'
+        f'<div class="hero-eyebrow">QUATATHON 2026 · AML INVESTIGATION WORKSPACE{eyebrow_suffix}</div>'
         '<h1 class="t-hero">Follow the money.<br>Reveal the network.<br>Protect the people.</h1>'
         '<p class="lede">TRACE Lite — детерминированный AML-анализ для банковского аналитика. '
         "Каждая транзакция получает объяснимый риск-скор 0–100 по пяти прозрачным правилам: "

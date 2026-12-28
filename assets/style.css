@@ -220,7 +220,7 @@ h1, h2, h3, h4, h5, h6, p, span, div, label { font-family: var(--sans); }
 
 /* --- Кнопки и ввод ----------------------------------------------------------- */
 
-.stButton > button, .stDownloadButton > button {
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
   border-radius: 0 !important;
   border: 1px solid var(--line-strong) !important;
   background: transparent !important;
@@ -230,20 +230,34 @@ h1, h2, h3, h4, h5, h6, p, span, div, label { font-family: var(--sans); }
   padding: 6px 16px !important;
   transition: background var(--dur), border-color var(--dur);
 }
-.stButton > button:hover, .stDownloadButton > button:hover {
+.stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {
   background: var(--panel-2) !important;
   border-color: var(--ink) !important;
 }
-.stButton > button:focus-visible, .stDownloadButton > button:focus-visible {
+.stButton > button:focus-visible, .stDownloadButton > button:focus-visible,
+.stFormSubmitButton > button:focus-visible {
   outline: 2px solid var(--accent) !important;
   outline-offset: 2px;
 }
-.stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
+.stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primaryFormSubmit"] {
   background: var(--accent) !important;
   color: var(--accent-ink) !important;
   border-color: var(--accent) !important;
 }
-.stButton > button[kind="primary"]:hover { background: #E0E0E0 !important; }
+.stButton > button[kind="primary"]:hover,
+.stFormSubmitButton > button[kind="primaryFormSubmit"]:hover { background: #E0E0E0 !important; }
+.stFormSubmitButton > button p,
+.stFormSubmitButton > button span { color: var(--accent-ink) !important; }
+.stTextArea textarea {
+  border-radius: 0 !important;
+  border-color: var(--line) !important;
+  background: var(--panel) !important;
+  color: var(--ink) !important;
+  font-family: var(--sans) !important;
+  font-size: 13px !important;
+}
 
 /* Radio / checkbox — квадраты вместо кружков */
 div[role="radiogroup"] label span[data-baseweb="radio"]::before { border-color: var(--line-strong); }
@@ -1123,7 +1137,112 @@ iframe[title="st.iframe"], iframe[title="streamlit_components.streamlit_html"] {
 /* Контейнер hero: Streamlit оборачивает его в bordered container */
 .stVerticalBlock:has(.hero) { gap: 0; }
 
+/* --- Зимняя редакция (New Year) — сдержанный монохром ------------------------------ */
+
+.side-brand { display: flex; align-items: center; gap: 8px; }
+.brand-season, .wordmark-season {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+.brand-season { opacity: 0.7; }
+.wordmark-season {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  opacity: 0.65;
+  vertical-align: middle;
+}
+.ny-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 9px 14px;
+  margin-bottom: 18px;
+  min-width: 0;
+}
+.ny-banner-flake { display: inline-flex; color: var(--ink); opacity: 0.75; flex: 0 0 auto; }
+.ny-banner-kicker {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.ny-banner-title {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ny-banner-rule { flex: 1 1 auto; height: 1px; background: var(--line); min-width: 16px; }
+.ny-banner-motto {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ny-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ny-snow span {
+  position: absolute;
+  top: -12vh;
+  left: var(--x);
+  color: var(--ink);
+  opacity: var(--op);
+  animation: ny-fall var(--dur) linear var(--delay) infinite;
+  will-change: transform;
+}
+@keyframes ny-fall {
+  from { transform: translate3d(0, -12vh, 0) rotate(0deg); }
+  to   { transform: translate3d(18px, 112vh, 0) rotate(120deg); }
+}
+
+/* --- ИИ-ассистент: интегрированная панель чата ----------------------------------- */
+
+.ai-context-meta {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  border-left: 2px solid var(--line-strong);
+  padding: 2px 0 2px 10px;
+  margin: 6px 0 12px;
+}
+.ai-suggest-label { margin-top: 4px; }
+div[data-testid="stChatMessage"] {
+  background: var(--panel) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  padding: 12px 14px !important;
+  margin-bottom: 8px !important;
+}
+div[data-testid="stChatMessage"] svg { color: var(--muted) !important; }
+div[data-testid="stChatMessage"] > div[data-testid^="stChatMessageAvatar"] { display: none !important; }
+div[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p { font-size: 13px; line-height: 1.55; }
+div[data-testid="stExpander"] details {
+  border-radius: 0 !important;
+  border-color: var(--line) !important;
+  background: var(--panel);
+}
+
 /* --- Мобильная версия -------------------------------------------------------------------- */
+
+@media (max-width: 768px) {
+  .ny-banner { flex-wrap: wrap; gap: 6px 10px; padding: 8px 10px; margin-bottom: 14px; }
+  .ny-banner-rule { display: none; }
+  .ny-banner-motto { flex-basis: 100%; white-space: normal; font-size: 9.5px; }
+}
 
 @media (max-width: 768px) {
   section.main > div.block-container { padding: 16px 12px 32px 12px; }
@@ -1173,4 +1292,6 @@ iframe[title="st.iframe"], iframe[title="streamlit_components.streamlit_html"] {
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+  .ny-snow { display: none !important; }
+  .ny-snow span { animation: none !important; }
 }
