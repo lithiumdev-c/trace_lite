@@ -153,7 +153,9 @@ def score_accounts(df: pd.DataFrame, tx_scores: pd.DataFrame) -> pd.DataFrame:
 
         reasons: list[str] = []
         if b > 0:
-            reasons.append(f"исходящая транзакция {base_tid.get(acc, '')} со скором {b}")
+            tid = base_tid.get(acc, "")
+            why = tx_scores.loc[tx_scores["transaction_id"] == tid, "reasons"].iloc[0]
+            reasons.append(f"{tid} (скор {b}): " + "; ".join(why))
         if k >= 2:
             ex = sus_examples.loc[sus_examples["receiver_account"] == acc]
             pairs = ", ".join(f"{r.transaction_id} от {r.sender_account}" for r in ex.itertuples())
