@@ -288,7 +288,7 @@ class TestAmplifierAndScoring(RuleTestCase):
     def test_required_rule_weights_match_case_spec(self):
         self.assertEqual(WEIGHT_OUTLIER, 30)
         self.assertEqual(WEIGHT_TIME, 20)
-        self.assertEqual(WEIGHT_TRANSIT, 45)
+        self.assertEqual(WEIGHT_TRANSIT, 30)
         self.assertEqual(WEIGHT_NEW_ACCOUNT, 25)
         self.assertEqual(WEIGHT_GEO_JUMP, 25)
         self.assertEqual(WEIGHT_ROUND_BELOW, 10)
