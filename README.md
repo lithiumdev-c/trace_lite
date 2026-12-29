@@ -209,16 +209,16 @@ python -m unittest discover -s tests -v
 
 Тесты ядра и ИИ-ассистента не требуют внешней сети: провайдер ИИ эмулируется локальным HTTP-сервером.
 
-## Настройка `.env` и AI Assistant
+## Настройка Streamlit Secrets и AI Assistant
 
-TRACE Lite полностью работает без ИИ. Для включения ассистента создайте локальный файл `.env` на основе `.env.example` (файл `.env` добавлен в `.gitignore` и не должен попадать в репозиторий):
+TRACE Lite полностью работает без ИИ. Для включения ассистента создайте локальный файл `.streamlit/secrets.toml` (файл добавлен в `.gitignore` и не должен попадать в репозиторий):
 
-```dotenv
-TRACE_LLM_API_KEY=your-api-key
-TRACE_LLM_BASE_URL=https://provider.example/v1
-TRACE_LLM_MODEL=your-model-name
-TRACE_LLM_TIMEOUT=30
-TRACE_LLM_REASONING_EFFORT=
+```toml
+TRACE_LLM_API_KEY = "your-api-key"
+TRACE_LLM_BASE_URL = "https://provider.example/v1"
+TRACE_LLM_MODEL = "your-model-name"
+TRACE_LLM_TIMEOUT = 30
+TRACE_LLM_REASONING_EFFORT = ""
 ```
 
 | Переменная | Обязательна | Назначение | Значение по умолчанию |
@@ -229,7 +229,7 @@ TRACE_LLM_REASONING_EFFORT=
 | `TRACE_LLM_TIMEOUT` | нет | Таймаут запроса в секундах (1–300) | `30` |
 | `TRACE_LLM_REASONING_EFFORT` | нет | Опциональный параметр провайдера; оставьте пустым, если не поддерживается | — |
 
-Переменные окружения имеют приоритет над Streamlit Secrets. Поддерживаются также плоские ключи и секция `[llm]` в `.streamlit/secrets.toml`:
+Секреты читаются через встроенный механизм Streamlit Secrets (`st.secrets`). Поддерживаются плоские ключи и секция `[llm]`:
 
 ```toml
 [llm]
@@ -239,7 +239,7 @@ model = "your-model-name"
 timeout = 30
 ```
 
-Никогда не коммитьте `.env`, `.streamlit/secrets.toml` и реальные API-ключи.
+Никогда не коммитьте `.env`, `.env.*`, `.streamlit/secrets.toml` и реальные API-ключи. Если секреты отсутствуют или файл повреждён, приложение продолжает работать, а ИИ-ассистент показывает понятное сообщение о настройке.
 
 ## Деплой на Streamlit Cloud
 
@@ -253,9 +253,10 @@ TRACE_LLM_API_KEY = "your-api-key"
 TRACE_LLM_BASE_URL = "https://provider.example/v1"
 TRACE_LLM_MODEL = "your-model-name"
 TRACE_LLM_TIMEOUT = 30
+TRACE_LLM_REASONING_EFFORT = ""
 ```
 
-или секцию `[llm]` из примера выше. На Streamlit Cloud не используйте локальный `.env` — применяйте Secrets.
+или секцию `[llm]` из примера выше. На Streamlit Cloud локальный `.env` и `.streamlit/secrets.toml` не используются — применяйте App settings → Secrets.
 
 5. После обновления кода в репозитории при необходимости нажмите **Reboot app** в панели управления Streamlit Cloud, чтобы гарантированно перезапустить процесс и обновить все импортированные модули.
 

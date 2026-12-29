@@ -9,13 +9,13 @@ server emulates an OpenAI-compatible ``/chat/completions`` endpoint.
 from __future__ import annotations
 
 import json
-import os
 import sys
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,14 +27,6 @@ from core.export import results_csv_bytes  # noqa: E402
 from core.graph import enrich_chains, find_mule_chains  # noqa: E402
 from core.loader import load_csv  # noqa: E402
 from core.scoring import score_accounts, score_transactions  # noqa: E402
-
-ENV_KEYS = (
-    assistant.ENV_KEY,
-    assistant.ENV_BASE_URL,
-    assistant.ENV_MODEL,
-    assistant.ENV_TIMEOUT,
-    assistant.ENV_REASONING_EFFORT,
-)
 
 
 def _demo():
@@ -108,24 +100,20 @@ class _MockProvider:
 
 class AssistantTestBase(unittest.TestCase):
     def setUp(self):
-        p1 = patch.object(assistant, "_load_dotenv", lambda: None)
-        p2 = patch.object(assistant, "_read_secrets", lambda: {})
-        p1.start()
-        p2.start()
-        self.addCleanup(p1.stop)
-        self.addCleanup(p2.stop)
-        self.env_patch = patch.dict(os.environ, {k: "" for k in ENV_KEYS}, clear=False)
-        self.env_patch.start()
-        self.addCleanup(self.env_patch.stop)
+        self._read_secrets_impl = assistant._read_secrets
+        self.secrets: dict[str, object] = {}
+        p = patch.object(assistant, "_read_secrets", side_effect=lambda: dict(self.secrets))
+        p.start()
+        self.addCleanup(p.stop)
 
     def configure(self, base_url: str, key: str = "sk-test-key",
                   model: str = "mock-model", timeout: str = "5",
                   effort: str = "") -> None:
-        os.environ[assistant.ENV_KEY] = key
-        os.environ[assistant.ENV_BASE_URL] = base_url
-        os.environ[assistant.ENV_MODEL] = model
-        os.environ[assistant.ENV_TIMEOUT] = timeout
-        os.environ[assistant.ENV_REASONING_EFFORT] = effort
+        self.secrets[assistant.ENV_KEY] = key
+        self.secrets[assistant.ENV_BASE_URL] = base_url
+        self.secrets[assistant.ENV_MODEL] = model
+        self.secrets[assistant.ENV_TIMEOUT] = timeout
+        self.secrets[assistant.ENV_REASONING_EFFORT] = effort
 
 
 class TestConfiguration(AssistantTestBase):
@@ -141,7 +129,7 @@ class TestConfiguration(AssistantTestBase):
         pub = assistant.public_config()
         self.assertNotIn("api_key", pub)
 
-    def test_env_config_resolution_and_timeout_bounds(self):
+    def test_secrets_config_resolution_and_timeout_bounds(self):
         self.configure(
             "https://provider.example/v1/", key="sk-secret",
             model="my-model", timeout="999", effort="none",
@@ -154,25 +142,50 @@ class TestConfiguration(AssistantTestBase):
         self.assertEqual(cfg["timeout"], 300.0)
         self.assertEqual(cfg["reasoning_effort"], "none")
 
-        os.environ[assistant.ENV_TIMEOUT] = "not-a-number"
+        self.secrets[assistant.ENV_TIMEOUT] = "not-a-number"
         self.assertEqual(assistant.get_config()["timeout"], assistant.DEFAULT_TIMEOUT_S)
 
-    def test_secrets_fallback_and_env_priority(self):
-        secrets = {
+    def test_flat_and_structured_secret_sources(self):
+        flat = {
             assistant.ENV_KEY: "sk-from-secrets",
             assistant.ENV_BASE_URL: "https://secrets.example/v1",
             assistant.ENV_MODEL: "secret-model",
             assistant.ENV_TIMEOUT: "12",
         }
-        with patch.object(assistant, "_read_secrets", lambda: secrets):
-            cfg = assistant.get_config()
-            self.assertEqual(cfg["api_key"], "sk-from-secrets")
-            self.assertEqual(cfg["base_url"], "https://secrets.example/v1")
-            self.assertEqual(cfg["model"], "secret-model")
-            self.assertEqual(cfg["timeout"], 12.0)
+        with patch.dict(sys.modules, {"streamlit": SimpleNamespace(secrets=flat)}):
+            parsed = self._read_secrets_impl()
+            self.assertEqual(parsed, flat)
+        self.secrets = flat
+        cfg = assistant.get_config()
+        self.assertEqual(cfg["api_key"], "sk-from-secrets")
+        self.assertEqual(cfg["base_url"], "https://secrets.example/v1")
+        self.assertEqual(cfg["model"], "secret-model")
+        self.assertEqual(cfg["timeout"], 12.0)
 
-            os.environ[assistant.ENV_MODEL] = "env-model"
-            self.assertEqual(assistant.get_config()["model"], "env-model")
+        structured = {
+            "llm": {
+                "api_key": "sk-llm",
+                "base_url": "https://llm.example/v1",
+                "model": "llm-model",
+                "timeout": 7,
+                "reasoning_effort": "high",
+            }
+        }
+        with patch.dict(sys.modules, {"streamlit": SimpleNamespace(secrets=structured)}):
+            parsed = self._read_secrets_impl()
+            self.assertEqual(parsed[assistant.ENV_KEY], "sk-llm")
+            self.assertEqual(parsed[assistant.ENV_BASE_URL], "https://llm.example/v1")
+            self.assertEqual(parsed[assistant.ENV_MODEL], "llm-model")
+            self.assertEqual(parsed[assistant.ENV_TIMEOUT], "7")
+            self.assertEqual(parsed[assistant.ENV_REASONING_EFFORT], "high")
+
+    def test_unavailable_secrets_are_handled_gracefully(self):
+        with patch.dict(sys.modules, {"streamlit": SimpleNamespace()}):
+            self.assertEqual(self._read_secrets_impl(), {})
+        with patch.object(assistant, "_read_secrets", return_value={}):
+            cfg = assistant.get_config()
+            self.assertFalse(cfg["configured"])
+            self.assertIn("Streamlit Secrets", assistant.MISSING_CONFIG_MESSAGE)
 
 
 class TestPrivacySafeContext(AssistantTestBase):

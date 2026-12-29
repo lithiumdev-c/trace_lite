@@ -78,7 +78,7 @@ The loader accepts UTF-8 (with or without BOM), UTF-16 with BOM and delimiters `
 
 ## 5. Optional AI Analyst Assistant
 
-`core/assistant.py` is isolated from scoring and export. Configuration resolves from environment variables / `.env` first and Streamlit secrets second:
+`core/assistant.py` is isolated from scoring and export. Configuration resolves from Streamlit Secrets (`.streamlit/secrets.toml` locally, App settings → Secrets on Streamlit Cloud):
 
 `TRACE_LLM_API_KEY`, `TRACE_LLM_BASE_URL`, `TRACE_LLM_MODEL`, `TRACE_LLM_TIMEOUT`, `TRACE_LLM_REASONING_EFFORT`.
 

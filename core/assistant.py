@@ -6,8 +6,9 @@ rules, transactions, `results.csv` or account decisions.
 
 Design rules
 ------------
-* OpenAI-compatible Chat Completions API, configured through environment
-  variables, a local `.env` file (git-ignored) or Streamlit secrets.
+* OpenAI-compatible Chat Completions API, configured through Streamlit
+  Secrets (`.streamlit/secrets.toml`, git-ignored locally and managed via
+  App settings → Secrets on Streamlit Community Cloud).
 * Only the Python standard library is used for HTTP (no extra dependency).
 * Before a request the analytical context is anonymised and minimised:
   raw account and transaction identifiers become stable pseudonyms, cities,
@@ -23,7 +24,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import socket
 import textwrap
 from dataclasses import dataclass
@@ -58,8 +58,9 @@ MAX_HISTORY_MESSAGES = 6
 MAX_HISTORY_CHARS = 1500
 
 MISSING_CONFIG_MESSAGE = (
-    "ИИ-ассистент не настроен. Задайте ключ API в переменной окружения "
-    f"{ENV_KEY} (или в .env / .streamlit/secrets.toml). Дополнительно можно "
+    "ИИ-ассистент не настроен. Добавьте ключ API в Streamlit Secrets "
+    f"({ENV_KEY} в `.streamlit/secrets.toml` локально или в "
+    "App settings → Secrets на Streamlit Community Cloud). Дополнительно можно "
     f"указать {ENV_BASE_URL}, {ENV_MODEL}, {ENV_TIMEOUT} и "
     f"{ENV_REASONING_EFFORT}. Детерминированный AML-анализ и скоринг полностью "
     "работают без ИИ."
@@ -113,25 +114,22 @@ class AssistantResult:
 # ---------------------------------------------------------------------------
 
 
-def _load_dotenv() -> None:
-    """Minimal `.env` parser (KEY=VALUE) without third-party dependencies."""
-    path = ROOT / ".env"
-    if not path.is_file():
-        return
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        return  # a broken .env must not break the application
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+_SECRET_KEYS = (
+    ENV_KEY,
+    ENV_BASE_URL,
+    ENV_MODEL,
+    ENV_TIMEOUT,
+    ENV_REASONING_EFFORT,
+)
 
 
 def _read_secrets() -> dict[str, str]:
-    """Read flat TRACE_LLM_* keys or an [llm] section from Streamlit secrets."""
+    """Read flat TRACE_LLM_* keys or an [llm] section from Streamlit secrets.
+
+    Missing, unreadable or malformed secrets must never break the application:
+    in that case an empty mapping is returned and the UI shows the clear
+    ``MISSING_CONFIG_MESSAGE`` hint instead of raising an exception.
+    """
     out: dict[str, str] = {}
     try:
         import streamlit as st  # imported lazily; module works without Streamlit runtime
@@ -140,7 +138,7 @@ def _read_secrets() -> dict[str, str]:
         return out
     try:
         # Flat keys (e.g. TRACE_LLM_API_KEY = "...")
-        for key in (ENV_KEY, ENV_BASE_URL, ENV_MODEL, ENV_TIMEOUT, ENV_REASONING_EFFORT):
+        for key in _SECRET_KEYS:
             try:
                 value = secrets.get(key)
             except Exception:  # noqa: BLE001
@@ -176,17 +174,13 @@ def _read_secrets() -> dict[str, str]:
 
 
 def get_config() -> dict[str, Any]:
-    """Resolve assistant configuration: env vars / .env take priority over secrets."""
-    _load_dotenv()
+    """Resolve assistant configuration from Streamlit Secrets."""
     secrets = _read_secrets()
 
     def pick(name: str, default: str = "") -> str:
-        value = os.environ.get(name)
+        value = secrets.get(name)
         if value is not None and str(value).strip():
             return str(value).strip()
-        sec = secrets.get(name)
-        if sec is not None and str(sec).strip():
-            return str(sec).strip()
         return default
 
     api_key = pick(ENV_KEY)

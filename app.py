@@ -1021,16 +1021,17 @@ def render_assistant(data: dict, file_bytes: bytes) -> None:
         if not cfg["configured"]:
             st.info(assistant.MISSING_CONFIG_MESSAGE)
             st.markdown(
-                "**Переменные окружения** (пример без реальных значений):\n"
+                "**Streamlit Secrets** (пример без реальных значений):\n"
+                "```toml\n"
+                "TRACE_LLM_API_KEY = \"your-api-key\"\n"
+                "TRACE_LLM_BASE_URL = \"https://provider.example/v1\"\n"
+                "TRACE_LLM_MODEL = \"your-model-name\"\n"
+                "TRACE_LLM_TIMEOUT = 30\n"
                 "```\n"
-                "TRACE_LLM_API_KEY=your-api-key\n"
-                "TRACE_LLM_BASE_URL=https://provider.example/v1\n"
-                "TRACE_LLM_MODEL=your-model-name\n"
-                "TRACE_LLM_TIMEOUT=30\n"
-                "```\n"
-                "Поддерживаются также `.env` и секция `[llm]` в "
-                "`.streamlit/secrets.toml`. Детерминированный AML-анализ, граф, "
-                "цепочки и экспорт продолжают работать без ИИ."
+                "Локально задайте их в `.streamlit/secrets.toml`, в Streamlit Cloud — "
+                "в **App settings → Secrets**. Поддерживается также секция `[llm]`. "
+                "Детерминированный AML-анализ, граф, цепочки и экспорт продолжают "
+                "работать без ИИ."
             )
             return
 
